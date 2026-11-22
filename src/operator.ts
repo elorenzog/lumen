@@ -33,7 +33,13 @@ export async function operator(root:HTMLElement):Promise<void>{
   baseImageErrors(root,message=>showError(new LumenError('base-image',message)));
   const guarded=(promise:Promise<unknown>):void=>{void promise.catch(showError);};
   const renderer=operatorRenderer(root,state,()=>syncPreview());
-  const render=():void=>renderer.full();
+  const render=():void=>{
+    // A hymn can be linked to a catalogue row after the row was selected; keep
+    // the chosen track valid so playback never asks for a track that is absent.
+    const hymn=currentHymn(state);
+    if(hymn&&!hymn.tracks.some(track=>track.index===state.track))state.track=hymn.tracks[0]?.index??0;
+    renderer.full();
+  };
   root.addEventListener('keydown',settingsTabKeys);
   const syncPreview=():void=>{
     const video=root.querySelector<HTMLVideoElement>('[data-live-preview] .stage-video');if(!video)return;
@@ -114,7 +120,13 @@ export async function operator(root:HTMLElement):Promise<void>{
           if(doubleClick&&!state.snapshot.settings.autoProject)await project();
         }break;
       }
-      case 'hymn':{state.selectedHymn=id??null;const hymn=currentHymn(state);state.track=hymn?.tracks[0]?.index??0;render();break;}
+      case 'hymn':{const target=id??null;
+        // A catalogue row is a browsable entry, not the media itself. When it
+        // has a file linked, select that file so the track and playback follow
+        // the real hymn; keep the row id when it is still unavailable.
+        const linked=selectedIndex(state.snapshot,target)?.playable??selectedOldCatalog(state.snapshot,target)?.playable;
+        state.selectedHymn=linked?.id??target;
+        const hymn=currentHymn(state);state.track=hymn?.tracks[0]?.index??0;render();break;}
       case 'previous-chapter':changeChapter(-1);break;
       case 'next-chapter':changeChapter(1);break;
       case 'clear-search':state.query='';render();break;

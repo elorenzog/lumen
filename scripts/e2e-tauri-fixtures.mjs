@@ -83,7 +83,12 @@ export async function exerciseNativeFixtures({page,output,data,evidence}){
   const bibleFile=path.join(data,'Biblia local.json');
   await writeFile(bibleFile,JSON.stringify(bible));
   await dialogs(data,{'import-bible':[bibleFile]});
-  await page.locator('.library [data-action="import-bible"]').click();
+  assert.equal(await page.locator('.library [data-action="import-bible"]').count(),0,'Bible import lives only in Settings, not in the index');
+  await page.locator('[data-action="view-ajustes"]').click();
+  await page.locator('#settings-tab-biblioteca').click();
+  await page.locator('[data-action="import-bible"]').first().click();
+  await page.waitForFunction(()=>document.querySelector('#settings-panel-biblioteca')?.textContent?.includes('Biblia local de prueba'));
+  await page.locator('[data-action="view-biblia"]').click();
   await page.waitForFunction(()=>document.querySelector('.status-bar')?.textContent?.includes('<img src=x>'));
   const fileBibleId=await page.locator('#translation').inputValue();
   assert.notEqual(fileBibleId,bible.id,'Single-file import creates an edition identity independent of the source ID');
@@ -98,7 +103,7 @@ export async function exerciseNativeFixtures({page,output,data,evidence}){
   await dialogs(data,{'import-bible-folder':[folder]});
   await page.locator('[data-action="view-ajustes"]').click();
     await page.locator('#settings-tab-biblioteca').click();
-  await page.locator('[data-action="import-bible-folder"]').click();
+  await page.locator('[data-action="import-bible-folder"]').first().click();
   await waitForNative(page,{kind:'bible',id:'native-folder-test'});
   assert.equal((await snapshot(page)).bibles.filter(bible=>bible.id===fileBibleId).length,1,'Folder import skips installed Bible IDs');
   await capture(page,'native-bible-imports');
@@ -128,8 +133,8 @@ export async function exerciseNativeFixtures({page,output,data,evidence}){
   await page.locator('[data-action="view-himnario"]').click();
   await page.locator('[data-action="hymn-edition"][data-id="2009"]').click();
   await page.locator('[data-action="import-hymns"]').click();
-  await page.locator('.hymn-row').waitFor({timeout:60000});
-  await page.locator('.hymn-row').click();
+  await page.locator('[data-action="hymn"][data-id="index2009:1"][data-availability="available"]').waitFor({timeout:60000});
+  await page.locator('[data-action="hymn"][data-id="index2009:1"]').click();
   assert.equal(await page.locator('.audio-option').count(),2,'Native ffprobe finds both audio tracks');
   const hymn=(await snapshot(page)).hymns[0];
   await page.locator('[data-action="favorite-hymn"]').click();
@@ -195,7 +200,9 @@ export async function exerciseNativeFixtures({page,output,data,evidence}){
   await output.locator('.stage-video').waitFor({state:'detached',timeout:10000}).catch(()=>{});
   assert.equal((await snapshot(page)).output.cleared,true,'Stop reveals the desktop while keeping the output connected');
   await dialogs(data,{'import-hymns':[replacement]});
-  await page.locator('[data-action="import-hymns"]').click();
+  // The import button is intentionally gone once the library has hymns, so the
+  // second import goes through the same IPC action the button used to invoke.
+  await invoke(page,{type:'import-hymns',folder:false,edition:'2009'});
   const waiting=await waitForNative(page,{kind:'hymn-count',count:2});
   const waitResult=waiting.hymns.length===2;
   const observations=[];
