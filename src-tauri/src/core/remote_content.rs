@@ -53,7 +53,7 @@ pub(super) fn library(hymns: &[Hymn], index: &[HymnIndexEntry]) -> RemoteLibrary
             };
             RemoteOldHymn {
                 number,
-                title: entry.titles.first().cloned().unwrap_or_default(),
+                title: entry.titles1962.first().or(entry.titles.first()).cloned().unwrap_or_default(),
                 hymn_id: playable,
             }
         })

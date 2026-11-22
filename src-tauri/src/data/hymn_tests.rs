@@ -27,7 +27,7 @@ fn numbering_attaches_both_editions_when_media_titles_match_public_catalog() {
         .collect();
     // When annotating the installed media library.
     let annotated = hymns::annotate(&hymns, &catalog);
-    // Then cross-edition counts and the two explicit conflicts match the original catalog.
+    // Then the counts and the shared old numbers match the official table.
     assert_eq!(
         annotated
             .iter()
@@ -40,15 +40,25 @@ fn numbering_attaches_both_editions_when_media_titles_match_public_catalog() {
             .iter()
             .filter(|h| h.metadata.number1962.is_some())
             .count(),
-        367
+        357
     );
+    let shared: Vec<u32> = catalog
+        .entries
+        .iter()
+        .filter(|entry| {
+            entry
+                .number1962
+                .is_some_and(|old| catalog.entries.iter().filter(|other| other.number1962 == Some(old)).count() > 1)
+        })
+        .map(|entry| entry.number2009)
+        .collect();
     assert_eq!(
         annotated
             .iter()
             .filter(|h| h.metadata.numbering_conflict)
             .map(|h| h.number)
             .collect::<Vec<_>>(),
-        [193, 293]
+        shared
     );
     assert!(
         annotated
@@ -134,16 +144,16 @@ fn new_catalog_supplies_equivalence_even_when_titles_differ() {
 
 #[test]
 fn ambiguous_old_number_still_needs_the_title_to_disambiguate() {
-    // Given the old number 190, which the new catalog assigns to two hymns.
+    // Given the old number 206, which the official table assigns to two hymns.
     let folder = tempfile::tempdir().expect("directory");
     let catalog = catalog(folder.path());
-    let mut ambiguous = fixture(190, "Sin coincidencia");
+    let mut ambiguous = fixture(206, "Sin coincidencia");
     ambiguous.metadata.edition = "1962".into();
-    let mut resolved = fixture(190, "¿Quieres ser salvo de toda maldad?");
+    let mut resolved = fixture(206, "Dejo el mundo");
     resolved.metadata.edition = "1962".into();
     // When annotating both.
     let result = hymns::annotate(&[ambiguous, resolved], &catalog);
     // Then the ambiguous one is left alone and the titled one resolves.
     assert_eq!(result[0].metadata.number2009, None);
-    assert_eq!(result[1].metadata.number2009, Some(293));
+    assert_eq!(result[1].metadata.number2009, Some(252));
 }

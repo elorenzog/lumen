@@ -13,7 +13,7 @@ import { inspector } from '../src/ui/inspector';
 vi.mock('lucide', async importOriginal => ({ ...await importOriginal<typeof import('lucide')>(), createElement: () => ({ outerHTML: '<svg></svg>' }) }));
 const hymn = (id: string, number: number, extra: object = {}): Hymn => hymnSchema.parse({ id, number, title: 'Unidos en espíritu', path: 'fixture.mkv', duration: 120, tracks: [{ index: 1, label: 'Cantado', language: 'spa' }], size: 1, modified: 0, edition: '2009', number1962: 11, number2009: number, ...extra });
 const rows = JSON.parse(await readFile('resources/hymn-numbering.json', 'utf8')).entries;
-const catalog = rows.map((entry: { id: number; number2009: number; number1962: number | null; titles: string[] }) => ({ id: String(entry.id), number2009: entry.number2009, number1962: entry.number1962, titles: entry.titles }));
+const catalog = rows.map((entry: { id: number; number2009: number; number1962: number | null; titles: string[]; titles1962: string[] }) => ({ id: String(entry.id), number2009: entry.number2009, number1962: entry.number1962, titles: entry.titles, titles1962: entry.titles1962 }));
 const oldCount = rows.filter((entry: { number1962: number | null }) => entry.number1962 !== null).length;
 
 function fixture(): UIState {

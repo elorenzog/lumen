@@ -4,7 +4,7 @@ import { defaults, hymnSchema, snapshotSchema, welcome } from '../src/shared/con
 import type { Hymn } from '../src/shared/contracts';
 import { indexRows, referenceRow, searchIndex, selectedIndex } from '../src/shared/hymn-index';
 
-type RawEntry = { id: number; number2009: number; number1962: number | null; titles: string[] };
+type RawEntry = { id: number; number2009: number; number1962: number | null; titles: string[]; titles1962: string[] };
 const bundled: RawEntry[] = JSON.parse(await readFile('resources/hymn-numbering.json', 'utf8')).entries;
 
 const hymn = (id: string, number2009: number, extra: object = {}): Hymn =>
@@ -26,7 +26,7 @@ const catalogue = (hymns: Hymn[] = []) =>
   snapshotSchema.parse({
     ...defaults,
     hymns,
-    hymnIndex: bundled.map(entry => ({ id: String(entry.id), number2009: entry.number2009, number1962: entry.number1962, titles: entry.titles })),
+    hymnIndex: bundled.map(entry => ({ id: String(entry.id), number2009: entry.number2009, number1962: entry.number1962, titles: entry.titles, titles1962: entry.titles1962 })),
     bibles: [],
     displays: [],
     output: { slide: welcome, preparing: null, blackout: false, playing: false, position: 0, updatedAt: 0, connected: false, displayId: null, revision: 0 },
@@ -47,6 +47,7 @@ describe('Given the bundled hymnal index as the only source of truth', () => {
     const snapshot = catalogue();
     const old = indexRows(snapshot, '1962').find(row => row.number === 3);
     const current = old ? referenceRow(snapshot, old) : undefined;
+    expect(old?.title).toBe('¡Santo! ¡Santo! ¡Santo!');
     expect(old?.reference).toBe(60);
     expect(current?.number).toBe(60);
     expect(current?.reference).toBe(3);

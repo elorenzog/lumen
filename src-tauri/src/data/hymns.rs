@@ -15,6 +15,8 @@ pub struct NumberingEntry {
     pub number2009: u32,
     pub number1962: Option<u32>,
     pub titles: Vec<String>,
+    #[serde(default)]
+    pub titles1962: Vec<String>,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct NumberingCatalog {
@@ -88,6 +90,7 @@ pub fn read_index(path: &Path) -> Result<Vec<HymnIndexEntry>> {
             number2009: entry.number2009,
             number1962: entry.number1962,
             titles: entry.titles,
+            titles1962: entry.titles1962,
         });
     }
     entries.sort_by_key(|entry| entry.number2009);

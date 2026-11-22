@@ -138,6 +138,7 @@ pub struct HymnIndexEntry {
     pub number2009: u32,
     pub number1962: Option<u32>,
     pub titles: Vec<String>,
+    pub titles1962: Vec<String>,
 }
 
 #[derive(Clone, Serialize)]

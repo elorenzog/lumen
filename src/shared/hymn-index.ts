@@ -48,13 +48,14 @@ export function indexRows(snapshot: Catalogue, edition: HymnEditionKey): readonl
       const media = byNumber.get(number) ?? [];
       const conflict = media.length > 1 || media.some(hymn => hymn.numberingConflict);
       const playable = conflict ? undefined : media[0];
+      const titles = edition === '1962' && entry.titles1962.length ? entry.titles1962 : entry.titles;
       return {
         id: idFor(edition, number),
         edition,
         number,
         reference,
-        title: entry.titles[0] ?? '',
-        titles: entry.titles,
+        title: titles[0] ?? '',
+        titles,
         media,
         playable,
         conflict,
