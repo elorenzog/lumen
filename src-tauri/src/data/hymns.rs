@@ -164,11 +164,20 @@ pub fn annotate(hymns: &[Hymn], catalog: &NumberingCatalog) -> Vec<Hymn> {
             } else {
                 by_new.get(&hymn.number).copied().into_iter().collect()
             };
-            let key = title_key(&hymn.title);
-            let matches: Vec<_> = candidates
-                .into_iter()
-                .filter(|entry| entry.titles.iter().any(|title| title_key(title) == key))
-                .collect();
+            // The bundled new hymnal is the source of truth. When the edition
+            // and number already identify one catalog entry, its equivalence
+            // applies even if the older title list words the hymn differently.
+            // Titles only disambiguate a number the catalog assigns twice, or
+            // an unidentified file that has not been given an edition yet.
+            let matches: Vec<_> = if candidates.len() == 1 && metadata.edition != "unknown" {
+                candidates
+            } else {
+                let key = title_key(&hymn.title);
+                candidates
+                    .into_iter()
+                    .filter(|entry| entry.titles.iter().any(|title| title_key(title) == key))
+                    .collect()
+            };
             if let [entry] = matches.as_slice() {
                 if metadata.edition == "unknown" {
                     result.metadata.edition = "2009".into();

@@ -128,3 +128,38 @@ fn bundled_index_lists_both_editions_before_any_import() {
         .expect("missing")
         .is_empty());
 }
+
+#[test]
+fn new_catalog_supplies_equivalence_even_when_titles_differ() {
+    // Given the bundled new hymnal catalog and two files with identified
+    // editions whose titles are worded differently from the older title list.
+    let folder = tempfile::tempdir().expect("directory");
+    let catalog = catalog(folder.path());
+    let mut modern = fixture(60, "Santo, Santo, Santo");
+    modern.metadata.edition = "2009".into();
+    let mut old = fixture(3, "Canto distinto");
+    old.metadata.edition = "1962".into();
+    // When annotating them.
+    let result = hymns::annotate(&[modern, old], &catalog);
+    // Then the new catalog is authoritative for both numbers.
+    assert_eq!(result[0].metadata.number1962, Some(3));
+    assert_eq!(result[0].metadata.number2009, Some(60));
+    assert_eq!(result[1].metadata.number1962, Some(3));
+    assert_eq!(result[1].metadata.number2009, Some(60));
+}
+
+#[test]
+fn ambiguous_old_number_still_needs_the_title_to_disambiguate() {
+    // Given the old number 190, which the new catalog assigns to two hymns.
+    let folder = tempfile::tempdir().expect("directory");
+    let catalog = catalog(folder.path());
+    let mut ambiguous = fixture(190, "Sin coincidencia");
+    ambiguous.metadata.edition = "1962".into();
+    let mut resolved = fixture(190, "¿Quieres ser salvo de toda maldad?");
+    resolved.metadata.edition = "1962".into();
+    // When annotating both.
+    let result = hymns::annotate(&[ambiguous, resolved], &catalog);
+    // Then the ambiguous one is left alone and the titled one resolves.
+    assert_eq!(result[0].metadata.number2009, None);
+    assert_eq!(result[1].metadata.number2009, Some(293));
+}
