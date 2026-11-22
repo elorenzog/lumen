@@ -50,7 +50,7 @@ Conecta el proyector como pantalla extendida y selecciónalo en **Proyección**.
 
 En **Ajustes → Proyección → Imagen de la pantalla base**, elige una imagen, ajusta si debe mostrarse completa o llenar la pantalla y pulsa **Aplicar cambios**. Se guarda una copia offline, independiente de los versículos y del video del himno. La pantalla base es distinta del fondo de la Biblia: esa imagen solo se muestra cuando no hay contenido proyectado.
 
-El apartado **Fondo de la Biblia** de **Personalizar fondo y texto** aparece primero y es independiente de la pantalla base: coloca por separado el texto bíblico, la cita y la línea divisoria, y ajusta su alineación, ancho, tamaño y visibilidad. La vista previa queda fija mientras recorres los controles, así que ves cada cambio al instante.
+El apartado **Fondo de la Biblia** de **Personalizar fondo y texto** aparece primero y es independiente de la pantalla base: coloca por separado el texto bíblico, la cita y la línea divisoria, ajusta el tamaño de la cita de forma independiente y cambia su alineación, ancho, tamaño y visibilidad. La vista previa queda fija mientras recorres los controles, así que ves cada cambio al instante.
 
 Haz clic en la vista previa o usa los controles de posición para ubicar **Cargando contenido…** y pulsa **Aplicar cambios**. El indicador solo aparece en la proyección mientras se prepara un himno. Usa una imagen sin el texto de carga, como [la pantalla base de LUMEN](docs/assets/lumen-base-screen.png).
 

@@ -173,4 +173,8 @@ fn bible_background_rejects_a_placement_outside_the_screen() {
     // And an in-range placement is accepted again.
     settings.appearance.scripture.text.x = 100;
     validation::settings(&settings).expect("in range");
+    settings.appearance.scripture.reference_font_size = 65;
+    assert!(validation::settings(&settings).is_err());
+    settings.appearance.scripture.reference_font_size = 28;
+    validation::settings(&settings).expect("citation size in range");
 }

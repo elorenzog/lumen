@@ -22,6 +22,7 @@ export const scriptureLayoutSchema = z.object({
   textAlign: anchor.default('center'),
   textWidth: z.number().int().min(20).max(100).default(82),
   fontSize: z.number().int().min(24).max(96).default(52),
+  referenceFontSize: z.number().int().min(14).max(64).default(28),
   showRule: z.boolean().default(true),
   showReference: z.boolean().default(true),
   showTranslation: z.boolean().default(true),

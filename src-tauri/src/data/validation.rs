@@ -125,6 +125,7 @@ fn scripture(value: &crate::data::appearance::ScriptureLayout) -> Result<()> {
     if !valid_enum(&value.text_align, &["left", "center", "right"])
         || !(20..=100).contains(&value.text_width)
         || !(24..=96).contains(&value.font_size)
+        || !(14..=64).contains(&value.reference_font_size)
     {
         return Err(invalid());
     }

@@ -37,6 +37,11 @@ describe('Given the Bible background is configured apart from the base screen', 
     expect(stageMarkup(verse, style({ fontSize: 26 }))).toContain('--scripture-scale:0.5');
   });
 
+  it('sizes the citation independently of the verse', () => {
+    expect(stageMarkup(verse, style())).toContain('--scripture-reference-font:1.75cqw');
+    expect(stageMarkup(verse, style({ referenceFontSize: 48 }))).toContain('--scripture-reference-font:3cqw');
+  });
+
   it('does not reuse the base screen image for the projected verse', () => {
     const asset = { id: '24f1e713-c407-4310-a13d-3285e055737a', name: 'Fondo', kind: 'image' as const, url: 'lumen://backgrounds/a.png' };
     const base = style({}, { backgroundMedia: [asset] });

@@ -23,12 +23,13 @@ describe('persistent projection appearance',()=>{
     expect(a.scripture.reference).toEqual({x:50,y:78});
     expect(a.scripture.rule).toEqual({x:50,y:30});
     expect(a.scripture.showReference).toBe(true);expect(a.scripture.showRule).toBe(true);
+    expect(a.scripture.fontSize).toBe(52);expect(a.scripture.referenceFontSize).toBe(28);
     // The base screen is a different thing and keeps its own defaults.
     const saved=savedSchema.parse(defaults);
     expect(saved.settings.baseScreen.imageId).toBeNull();
   });
   it('rejects a Bible placement outside the screen',()=>{
-    for(const scripture of [{text:{x:101,y:50}},{reference:{x:50,y:-1}},{rule:{x:50,y:101}},{textWidth:10},{fontSize:200}])expect(appearanceSchema.safeParse({scripture}).success).toBe(false);
+    for(const scripture of [{text:{x:101,y:50}},{reference:{x:50,y:-1}},{rule:{x:50,y:101}},{textWidth:10},{fontSize:200},{referenceFontSize:10}])expect(appearanceSchema.safeParse({scripture}).success).toBe(false);
     expect(appearanceSchema.safeParse({scripture:{text:{x:0,y:100}}}).success).toBe(true);
   });
 });

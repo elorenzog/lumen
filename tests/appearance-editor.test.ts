@@ -35,5 +35,6 @@ describe('Given the appearance editor', () => {
     }
     expect(html).toContain('Distribución general');
     expect(html).toContain('no mueven los versículos');
+    expect(html).toContain('id="ap-scripture-referenceFontSize"');
   });
 });

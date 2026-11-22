@@ -35,7 +35,7 @@ export function stageMarkup(slide:Slide,style:StageStyle,live=false,showLoading=
   // Each part of the projected Bible carries its own place, so the verse, the
   // reference and the rule can sit independently. The size is a scale over the
   // automatic fit, so the text still adapts to the screen.
-  const scripture=`--scripture-text-x:${s.text.x}%;--scripture-text-y:${s.text.y}%;--scripture-reference-x:${s.reference.x}%;--scripture-reference-y:${s.reference.y}%;--scripture-rule-x:${s.rule.x}%;--scripture-rule-y:${s.rule.y}%;--scripture-align:${s.textAlign};--scripture-width:${s.textWidth}%;--scripture-scale:${s.fontSize/52};`;
+  const scripture=`--scripture-text-x:${s.text.x}%;--scripture-text-y:${s.text.y}%;--scripture-reference-x:${s.reference.x}%;--scripture-reference-y:${s.reference.y}%;--scripture-rule-x:${s.rule.x}%;--scripture-rule-y:${s.rule.y}%;--scripture-align:${s.textAlign};--scripture-width:${s.textWidth}%;--scripture-scale:${s.fontSize/52};--scripture-reference-font:${s.referenceFontSize/16}cqw;`;
   const css=`${background?`background:${background};`:''}--stage-text:${a.textColor};--stage-reference:${a.referenceColor};--stage-family:${family};--stage-weight:${a.bold?700:400};--stage-align:${a.align};--stage-vertical:${position};--stage-margin:${a.margin}%;--stage-leading:${a.lineHeight};--stage-shadow:${a.shadow/1280*100}cqw;--stage-outline:${a.outline/100}cqw;--stage-dim:${a.mode==='preset'?0:a.dim/100};${scripture}`;
   return `<div class="stage theme-${esc(style.settings.theme)} custom-stage ${slide.kind==='hymn'?'hymn-stage':''} ${slide.kind==='verse'?'verse-stage':''}" data-stage style="${esc(css)}">${media}<div class="stage-dimmer"></div>${content}${loading}</div>`;
 }
