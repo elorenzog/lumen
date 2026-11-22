@@ -4,12 +4,15 @@ import { defaults, hymnSchema, snapshotSchema, welcome } from '../src/shared/con
 import type { Bible, Hymn } from '../src/shared/contracts';
 import type { UIState } from '../src/ui/state';
 import { hymnDetail, hymnLibrary } from '../src/ui/hymnal';
+import { bibleLibrary } from '../src/ui/bible';
+import { settingsPage } from '../src/ui/settings';
 import { currentHymn, selectionSlide } from '../src/ui/state';
 import { inspector } from '../src/ui/inspector';
 
 vi.mock('lucide', async importOriginal => ({ ...await importOriginal<typeof import('lucide')>(), createElement: () => ({ outerHTML: '<svg></svg>' }) }));
 const hymn = (id: string, number: number, extra: object = {}): Hymn => hymnSchema.parse({ id, number, title: 'Unidos en espíritu', path: 'fixture.mkv', duration: 120, tracks: [{ index: 1, label: 'Cantado', language: 'spa' }], size: 1, modified: 0, edition: '2009', number1962: 11, number2009: number, ...extra });
 const completeOldCatalog=JSON.parse(await readFile('resources/hymnal-1962.json','utf8'));
+const completeNewCatalog=JSON.parse(await readFile('resources/hymn-numbering.json','utf8'));
 function fixture(): UIState {
   const hymns = [hymn('unidos', 3), hymn('nuevo', 11, { title: 'Alma bendice al Señor', number1962: null }), hymn('sin-edicion', 7, { title: 'Archivo propio', edition: 'unknown', number1962: null, number2009: null })];
   const bible: Bible = { id: 'test', name: 'Prueba', abbreviation: 'PR', source: '', license: '', verses: [] };
@@ -81,5 +84,26 @@ describe('Given the complete old catalogue and a partial media library',()=>{
   it('retains a single canonical190row while exposing the source conflict',()=>{
     const state=complete();state.snapshot.hymns=[hymn('first190',193,{title:'Dios nos ha dado promesa',number1962:190,numberingConflict:true}),hymn('second190',293,{title:'¿Quieres ser salvo de toda maldad?',number1962:190,numberingConflict:true})];state.query='190';state.selectedHymn='old1962:190';
     const html=hymnLibrary(state);expect(html.match(/class="hymn-row/g)).toHaveLength(1);expect(currentHymn(state)?.id).toBe('first190');expect(hymnDetail(state)).toContain('Equivalencia por revisar');expect(state.snapshot.hymns).toHaveLength(2);
+  });
+});
+
+describe('Given the bundled new hymnal index and the import actions',()=>{
+  const complete=():UIState=>{const state=fixture();state.hymnEdition='2009';state.snapshot.hymnIndex=completeNewCatalog.entries.map((entry:any)=>({id:String(entry.id),number2009:entry.number2009,number1962:entry.number1962,titles:entry.titles}));return state;};
+  it('shows all 613 titles before any file is imported',()=>{
+    const state=complete();state.snapshot.hymns=[];
+    const html=hymnLibrary(state);
+    expect(html).toContain('Catálogo nuevo');expect(html).toContain('613 títulos');
+    expect(html.match(/class="hymn-row/g)).toHaveLength(613);
+    expect(html).toContain('Canción no disponible');expect(html).toContain('data-action="import-folder"');
+  });
+  it('hides the import buttons once hymns have been imported',()=>{
+    const html=hymnLibrary(complete());
+    expect(html).not.toContain('data-action="import-folder"');expect(html).not.toContain('data-action="import-hymns"');
+  });
+  it('keeps the Bible import only in Settings',()=>{
+    const state=complete();
+    expect(bibleLibrary(state)).not.toContain('data-action="import-bible"');
+    state.settingsTab='biblioteca';
+    expect(settingsPage(state)).toContain('data-action="import-bible"');
   });
 });

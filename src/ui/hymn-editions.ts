@@ -5,7 +5,15 @@ import { esc } from './primitives';
 
 export function hymnEditionPicker(state: UIState): string {
   const count = (edition: UIState['hymnEdition']): number => state.snapshot.hymns.filter(hymn => matchesHymnEdition(hymn, edition)).length;
-  const choice = (edition: UIState['hymnEdition'], label: string): string => `<button type="button" data-action="hymn-edition" data-id="${edition}" aria-pressed="${state.hymnEdition === edition}" class="edition-choice ${state.hymnEdition === edition ? 'selected' : ''}"><strong>${label}</strong><small>${edition==='1962'&&state.snapshot.oldHymnCatalog.length?`${state.snapshot.oldHymnCatalog.length} títulos`:`${count(edition)} disponibles`}</small></button>`;
+  // The index ships with the app, so the new edition shows its full size before
+  // any file is imported.
+  const summary = (edition: UIState['hymnEdition']): string =>
+    edition === '1962' && state.snapshot.oldHymnCatalog.length
+      ? `${state.snapshot.oldHymnCatalog.length} títulos`
+      : edition === '2009' && state.snapshot.hymnIndex.length
+        ? `${state.snapshot.hymnIndex.length} títulos`
+        : `${count(edition)} disponibles`;
+  const choice = (edition: UIState['hymnEdition'], label: string): string => `<button type="button" data-action="hymn-edition" data-id="${edition}" aria-pressed="${state.hymnEdition === edition}" class="edition-choice ${state.hymnEdition === edition ? 'selected' : ''}"><strong>${label}</strong><small>${summary(edition)}</small></button>`;
   return `<fieldset class="edition-picker" id="hymn-edition"><legend>Elige el himnario</legend><div class="edition-main-choices">${choice('1962', 'Antiguo <span>1962</span>')}${choice('2009', 'Nuevo <span>2009</span>')}</div><div class="edition-other-choices">${choice('all', 'Todos')}${choice('unknown', 'Sin identificar')}</div></fieldset>`;
 }
 export function hymnNumberingSummary(hymn: Hymn): string {

@@ -19,6 +19,22 @@ export function appearanceActions(state:UIState,context:EditorContext){
         if(field==='mode'){render();return true;}
       }else if(target.id==='ap-fontSize')draft.fontSize=Number(target.value);
       else if(target.id==='ap-theme')draft.theme=target.value==='amanecer'?'amanecer':target.value==='negro'?'negro':'noche';
+      else if(target.dataset['scripture']){
+        // The Bible background is configured apart from the base screen.
+        const part=target.dataset['scripture'] as keyof typeof draft.appearance.scripture;
+        const axis=target.dataset['axis'];
+        if(axis){
+          const current=draft.appearance.scripture[part] as {x:number;y:number};
+          draft.appearance={...draft.appearance,scripture:{...draft.appearance.scripture,[part]:{...current,[axis]:Number(target.value)}}};
+        } else if(target instanceof HTMLInputElement&&target.type==='checkbox'){
+          draft.appearance={...draft.appearance,scripture:{...draft.appearance.scripture,[part]:target.checked}};
+        } else if(part==='textAlign'){
+          const align=target.value==='left'?'left':target.value==='right'?'right':'center';
+          draft.appearance={...draft.appearance,scripture:{...draft.appearance.scripture,textAlign:align}};
+        } else {
+          draft.appearance={...draft.appearance,scripture:{...draft.appearance.scripture,[part]:Number(target.value)}};
+        }
+      }
       else return false;
       const preview=document.getElementById('appearance-preview');
       if(preview){

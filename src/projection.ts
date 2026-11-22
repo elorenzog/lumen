@@ -36,6 +36,15 @@ export async function projection(root:HTMLElement):Promise<void>{
       if(wasVisible||next.output.blackout)removeStage(next.output.blackout||reduceMotion.matches);
       return;
     }
+    if(next.output.slide.kind==='hymn'&&next.output.slide.mediaUrl==='lumen:libvlc'){
+      // The native projection renders the video in its own window, so the
+      // webview only shows the title instead of duplicating the decoding.
+      fade?.cancel();
+      fade=undefined;
+      replaceMarkup(root,'');
+      revision=next.output.revision;
+      return;
+    }
     const showLoading=next.output.slide.kind==='welcome'&&Boolean(next.output.preparing);
     const key=JSON.stringify([next.settings.appearance,next.settings.fontSize,next.settings.theme,next.backgroundMedia,next.output.slide.kind==='welcome'?next.settings.baseScreen:null,showLoading]);
     if(!wasVisible||revision!==next.output.revision||(next.output.slide.kind!=="hymn"&&key!==appearanceKey)){

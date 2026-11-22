@@ -100,3 +100,31 @@ fn old_catalog_contains_metadata_only_when_all_titles_are_loaded() {
     let value = serde_json::to_value(&entries[0]).expect("JSON");
     assert_eq!(value.as_object().expect("object").len(), 2);
 }
+
+#[test]
+fn bundled_index_lists_both_editions_before_any_import() {
+    // Given the bundled hymnal index and no imported media at all.
+    let folder = tempfile::tempdir().expect("directory");
+    let file = folder.path().join("index.json");
+    fs::write(&file, include_bytes!("../../../resources/hymn-numbering.json")).expect("write");
+    // When loading the index.
+    let entries = hymns::read_index(&file).expect("index");
+    // Then every title of both editions is browsable, ordered by its new number.
+    assert_eq!(entries.len(), 613);
+    assert_eq!(entries.first().map(|entry| entry.number2009), Some(1));
+    assert_eq!(entries.first().map(|entry| entry.id.as_str()), Some("1"));
+    assert!(
+        entries
+            .windows(2)
+            .all(|pair| pair[0].number2009 <= pair[1].number2009)
+    );
+    assert!(entries.iter().all(|entry| !entry.titles.is_empty()));
+    // And the serialized shape the app reads keeps both numbers.
+    let value = serde_json::to_value(&entries[0]).expect("JSON");
+    assert!(value.get("number2009").is_some());
+    assert!(value.get("number1962").is_some());
+    // A missing index is not an error: the app simply has none.
+    assert!(hymns::read_index(&folder.path().join("absent.json"))
+        .expect("missing")
+        .is_empty());
+}

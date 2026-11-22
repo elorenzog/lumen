@@ -32,9 +32,9 @@ Admite JSON LUMEN/Scrollmapper, XML Zefania, USFM/SFM y ZIP de libros USFM. Para
 
 Importa archivos o una carpeta de MKV con nombres como `001 Cantad alegres al Señor.mkv`, `001 - Cantad alegres al Señor.mkv` o `(001 Cantad alegres al Señor).mkv`. Los originales permanecen en su ubicación.
 
-**Antiguo (1962)** y **Nuevo (2009)** usan su propia numeración. El antiguo conserva los 527 títulos: si no existe video vinculado indica **Canción no disponible**. Las correspondencias y conflictos se muestran en la ficha. No se descargan letras, canciones ni pistas con el catálogo.
+**Antiguo (1962)** y **Nuevo (2009)** usan su propia numeración y **ambos índices vienen incluidos** (527 y 613 títulos). Los videos no se distribuyen: si un título no tiene archivo vinculado indica **Canción no disponible**. Las correspondencias y conflictos se muestran en la ficha. No se descargan letras, canciones ni pistas con el catálogo. El botón de importar aparece solo mientras la biblioteca está vacía; las Biblias se importan desde **Ajustes → Biblioteca**.
 
-Selecciona la pista cantada o instrumental del archivo. **Pausar** conserva su posición; **Detener** descarga el video y deja ver el escritorio de Windows sin desconectar la salida. Cambiar de himno cancela preparaciones anteriores. Los videos H.264 compatibles se preparan sin recodificar la imagen y se reutiliza la caché local.
+Selecciona la pista cantada o instrumental del archivo y cámbiala **en vivo** durante la proyección. En Windows los MKV se reproducen directamente con **LibVLC**, sin recodificar: el motor se incluye en el instalador, mantiene los fundidos, el apagón y la vista previa, y al terminar el himno la proyección desaparece de inmediato. Como respaldo, los videos H.264 compatibles se preparan como MP4 y se reutiliza la caché local; en Windows esa preparación puede conservar también el audio MP3 mono o estéreo sin convertirlo a AAC.
 
 Puedes editar metadatos, marcar favoritos y preparar pasajes e himnos en **Programa**. La preparación es independiente de lo que está en vivo.
 
@@ -48,7 +48,9 @@ La comprobación nativa de pestañas, temas, tamaños, persistencia y proyecció
 
 Conecta el proyector como pantalla extendida y selecciónalo en **Proyección**. En **Apariencia de la pantalla → Personalizar fondo y texto**, prepara colores, degradado, imagen/video silencioso, tipografía, alineación y márgenes. **Aplicar al proyector** confirma el borrador; **Cancelar** conserva el fondo activo.
 
-En **Ajustes → Proyección → Imagen de la pantalla base**, elige una imagen, ajusta si debe mostrarse completa o llenar la pantalla y pulsa **Aplicar cambios**. Se guarda una copia offline, independiente de los versículos y del video del himno.
+En **Ajustes → Proyección → Imagen de la pantalla base**, elige una imagen, ajusta si debe mostrarse completa o llenar la pantalla y pulsa **Aplicar cambios**. Se guarda una copia offline, independiente de los versículos y del video del himno. La pantalla base es distinta del fondo de la Biblia: esa imagen solo se muestra cuando no hay contenido proyectado.
+
+El apartado **Fondo de la Biblia** de **Personalizar fondo y texto** es independiente de la pantalla base: coloca por separado el texto bíblico, la cita y la línea divisoria, y ajusta su alineación, ancho, tamaño y visibilidad. Cada cambio se ve en la vista previa antes de aplicarlo.
 
 Haz clic en la vista previa o usa los controles de posición para ubicar **Cargando contenido…** y pulsa **Aplicar cambios**. El indicador solo aparece en la proyección mientras se prepara un himno. Usa una imagen sin el texto de carga, como [la pantalla base de LUMEN](docs/assets/lumen-base-screen.png).
 

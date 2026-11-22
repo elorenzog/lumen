@@ -16,6 +16,12 @@ function range(field:keyof Appearance,label:string,a:Appearance):string{
   const values=field==='angle'?limits.angle:field==='dim'?limits.dim:field==='margin'?limits.margin:field==='lineHeight'?limits.lineHeight:field==='shadow'?limits.shadow:limits.outline;
   return `<label class="range-heading" for="ap-${field}">${label}<output>${a[field]}${values[3]}</output></label><input type="range" id="ap-${field}" data-appearance="${field}" min="${values[0]}" max="${values[1]}" step="${values[2]}" value="${a[field]}">`;
 }
+// The Bible background is configured apart from the base screen: the verse, the
+// reference and the rule are placed on their own.
+function placement(part:'text'|'reference'|'rule',label:string,a:Appearance):string{
+  const value=a.scripture[part];
+  return `<fieldset class="placement-field"><legend>${label}</legend><label for="ap-scripture-${part}-x">Horizontal</label><input type="range" id="ap-scripture-${part}-x" data-scripture="${part}" data-axis="x" min="0" max="100" step="1" value="${value.x}"><label for="ap-scripture-${part}-y">Vertical</label><input type="range" id="ap-scripture-${part}-y" data-scripture="${part}" data-axis="y" min="0" max="100" step="1" value="${value.y}"></fieldset>`;
+}
 export function appearanceEditor(state:UIState):string{
   const draft=state.appearanceDraft;if(!draft)return '';
   const a=draft.appearance;
@@ -32,6 +38,15 @@ export function appearanceEditor(state:UIState):string{
     ${a.mode==='image'||a.mode==='video'?`<label for="ap-assetId">${a.mode==='image'?'Imagen':'Vídeo'} guardado</label><select id="ap-assetId" data-appearance="assetId"><option value="">Seleccionar archivo</option>${assets.map(item=>`<option value="${item.id}" ${a.assetId===item.id?'selected':''}>${esc(item.name)}</option>`).join('')}</select>${button('appearance-import',state.appearanceBusy?'Importando…':a.mode==='image'?'Importar imagen':'Importar vídeo','folder','secondary',state.appearanceBusy?'disabled':'')}<p class="small-note">${a.mode==='image'?'PNG, JPG o WebP · hasta 30 MB':'MP4 (H.264) o WebM · hasta 500 MB · sin audio'}. Se guarda una copia para usar sin conexión.</p>`:''}
     ${a.mode!=='preset'?range('dim','Oscurecer fondo',a):''}</fieldset>
     <fieldset><legend>Texto y referencia</legend>${select('fontFamily','Tipografía',[['georgia','Georgia'],['segoe','Segoe UI'],['arial','Arial']],a)}<div class="color-fields">${color('textColor','Versículos',a)}${color('referenceColor','Referencia',a)}</div><label class="auto-label"><input type="checkbox" id="ap-bold" data-appearance="bold" ${a.bold?'checked':''}>Texto en negrita</label><label class="range-heading" for="ap-fontSize">Tamaño del texto<output>${draft.fontSize}</output></label><input id="ap-fontSize" type="range" min="24" max="76" step="2" value="${draft.fontSize}">${range('lineHeight','Interlineado',a)}${range('shadow','Sombra',a)}${range('outline','Contorno',a)}</fieldset>
-    <fieldset><legend>Distribución</legend>${select('align','Alineación',[['left','Izquierda'],['center','Centro'],['right','Derecha']],a)}${select('vertical','Posición vertical',[['top','Arriba'],['center','Centro'],['bottom','Abajo']],a)}${range('margin','Márgenes de seguridad',a)}</fieldset></section></div>
+    <fieldset><legend>Distribución</legend>${select('align','Alineación',[['left','Izquierda'],['center','Centro'],['right','Derecha']],a)}${select('vertical','Posición vertical',[['top','Arriba'],['center','Centro'],['bottom','Abajo']],a)}${range('margin','Márgenes de seguridad',a)}</fieldset>
+    <fieldset><legend>Fondo de la Biblia</legend><p class="small-note">La Biblia proyectada se coloca aparte de la pantalla base. Ubica el texto, la referencia y la línea donde quieras.</p>
+    ${placement('text','Texto bíblico',a)}${placement('reference','Cita',a)}${placement('rule','Línea divisoria',a)}
+    <label for="ap-scripture-align">Alineación del texto</label><select id="ap-scripture-align" data-scripture="textAlign"><option value="left" ${a.scripture.textAlign==='left'?'selected':''}>Izquierda</option><option value="center" ${a.scripture.textAlign==='center'?'selected':''}>Centro</option><option value="right" ${a.scripture.textAlign==='right'?'selected':''}>Derecha</option></select>
+    <label class="range-heading" for="ap-scripture-width">Ancho del texto<output>${a.scripture.textWidth}%</output></label><input type="range" id="ap-scripture-width" data-scripture="textWidth" min="20" max="100" step="1" value="${a.scripture.textWidth}">
+    <label class="range-heading" for="ap-scripture-fontSize">Tamaño del texto<output>${a.scripture.fontSize}</output></label><input type="range" id="ap-scripture-fontSize" data-scripture="fontSize" min="24" max="96" step="2" value="${a.scripture.fontSize}">
+    <label class="auto-label"><input type="checkbox" id="ap-scripture-showRule" data-scripture="showRule" ${a.scripture.showRule?'checked':''}>Mostrar la línea divisoria</label>
+    <label class="auto-label"><input type="checkbox" id="ap-scripture-showReference" data-scripture="showReference" ${a.scripture.showReference?'checked':''}>Mostrar la cita</label>
+    <label class="auto-label"><input type="checkbox" id="ap-scripture-showTranslation" data-scripture="showTranslation" ${a.scripture.showTranslation?'checked':''}>Mostrar la traducción</label>
+    </fieldset></section></div>
     <footer class="editor-footer">${button('appearance-reset','Restablecer','settings','ghost')}<div>${button('appearance-cancel','Cancelar',undefined,'secondary')}${button('appearance-apply','Aplicar al proyector','check','primary',state.appearanceBusy?'disabled':'')}</div></footer></dialog>`;
 }

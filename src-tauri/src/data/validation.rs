@@ -110,6 +110,24 @@ pub fn appearance(value: &Appearance) -> Result<()> {
     {
         return Err(invalid());
     }
+    scripture(&value.scripture)?;
+    Ok(())
+}
+
+/// The Bible background is configured apart from the base screen, so its
+/// placement is validated on its own.
+fn scripture(value: &crate::data::appearance::ScriptureLayout) -> Result<()> {
+    for placement in [&value.text, &value.reference, &value.rule] {
+        if placement.x > 100 || placement.y > 100 {
+            return Err(invalid());
+        }
+    }
+    if !valid_enum(&value.text_align, &["left", "center", "right"])
+        || !(20..=100).contains(&value.text_width)
+        || !(24..=96).contains(&value.font_size)
+    {
+        return Err(invalid());
+    }
     Ok(())
 }
 
