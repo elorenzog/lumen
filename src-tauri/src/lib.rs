@@ -44,7 +44,7 @@ pub fn run() {
             )?;
             tauri::async_runtime::block_on(media.start())?;
             let updates = UpdateService::new(handle.clone(), &paths.profile);
-            let core = Core::new(handle.clone(), store, media, updates);
+            let core = Core::new(handle.clone(), store, media, updates, paths.tools);
             core.attach_remote(paths.remote);
             app.manage(Arc::clone(&core));
             let main = platform::create_main(&handle, &paths.profile)?;

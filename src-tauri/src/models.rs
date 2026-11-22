@@ -129,6 +129,17 @@ pub struct BackgroundMedia {
     pub url: String,
 }
 
+/// One title of the bundled hymnal index, with the numbers it carries in both
+/// editions and the titles it is known by.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HymnIndexEntry {
+    pub id: String,
+    pub number2009: u32,
+    pub number1962: Option<u32>,
+    pub titles: Vec<String>,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
@@ -138,6 +149,7 @@ pub struct Snapshot {
     pub updates: UpdateInfo,
     pub remote: RemoteInfo,
     pub old_hymn_catalog: Vec<OldHymnCatalogEntry>,
+    pub hymn_index: Vec<HymnIndexEntry>,
     pub output: Output,
     pub displays: Vec<Display>,
     pub bibles: Vec<BibleInfo>,

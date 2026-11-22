@@ -195,6 +195,7 @@ async fn response(server: &MediaServer, request: Request) -> Result<Response> {
     {
         Some("png") => "image/png",
         Some("webm") => "video/webm",
+        Some("mkv") => "video/x-matroska",
         _ => "video/mp4",
     };
     for (name, value) in [

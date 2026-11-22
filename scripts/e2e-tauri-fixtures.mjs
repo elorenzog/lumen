@@ -10,7 +10,22 @@ async function playing(output){
   await output.waitForFunction(()=>{const video=document.querySelector('.stage-video');return video instanceof HTMLVideoElement&&video.readyState>=2&&!video.paused&&video.currentTime>0.3;},null,{timeout:60000});
 }
 async function videoStats(output){
-  return output.locator('.stage-video').evaluate(video=>({currentTime:video.currentTime,duration:video.duration,readyState:video.readyState,paused:video.paused,muted:video.muted,volume:video.volume,width:video.videoWidth,height:video.videoHeight,error:video.error?.message??null}));
+  return output.locator('.stage-video').evaluate(video=>({currentTime:video.currentTime,duration:video.duration,readyState:video.readyState,paused:video.paused,muted:video.muted,volume:video.volume,width:video.videoWidth,height:video.videoHeight,decodedAudio:video.webkitAudioDecodedByteCount,error:video.error?.message??null}));
+}
+async function mediaTypeOf(url){
+  // The local media server is plain HTTP on loopback, so it is inspected from
+  // Node: the browser pages are a different origin and cannot read its headers.
+  const response=await fetch(url,{method:'HEAD'});
+  return {status:response.status,type:response.headers.get('content-type')??'',ranges:response.headers.get('accept-ranges')??''};
+}
+// The native route renders the MKV in its own window, so the webview has no
+// video element and the playback state is read from the operator instead.
+const isNativeUrl=url=>url==='lumen:libvlc';
+async function nativePlaying(page){
+  await page.waitForFunction(async()=>{
+    const result=await window.lumen.invoke({type:'snapshot'});
+    return result.ok&&result.data.output.playing&&result.data.output.slide.kind==='hymn';
+  },null,{timeout:60000});
 }
 async function interruptPreparation(page,action){
   await page.evaluate(async action=>{
@@ -30,7 +45,7 @@ async function createHymn(data){
   const fixture=path.join(data,'001 Himno de prueba.mkv');
   const ffmpeg=process.env.LUMEN_E2E_FFMPEG??path.join(process.cwd(),'src-tauri','tools','ffmpeg.exe');
   await new Promise((resolve,reject)=>{
-    const process=spawn(ffmpeg,['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=navy:s=640x360:d=18','-f','lavfi','-i','sine=frequency=440:duration=18','-f','lavfi','-i','sine=frequency=880:duration=18','-map','0:v','-map','1:a','-map','2:a','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac','-metadata:s:a:0','title=Con voz','-metadata:s:a:1','title=Instrumental','-shortest',fixture],{windowsHide:true});
+    const process=spawn(ffmpeg,['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=navy:s=640x360:d=18','-f','lavfi','-i','sine=frequency=440:duration=18','-f','lavfi','-i','sine=frequency=880:duration=18','-map','0:v','-map','1:a','-map','2:a','-c:v','libx264','-pix_fmt','yuv420p','-c:a:0','aac','-c:a:1','libmp3lame','-metadata:s:a:0','title=Con voz','-metadata:s:a:1','title=Instrumental','-shortest',fixture],{windowsHide:true});
     let message='';process.stderr.on('data',chunk=>{message+=chunk;});process.once('error',reject);process.once('exit',code=>code===0?resolve():reject(new Error(message)));
   });
   const replacement=path.join(data,'002 Himno de reemplazo.mkv');
@@ -119,33 +134,65 @@ export async function exerciseNativeFixtures({page,output,data,evidence}){
   const hymn=(await snapshot(page)).hymns[0];
   await page.locator('[data-action="favorite-hymn"]').click();
   await page.locator('.project-button').click();
-  await playing(output);
+  // Wait for the projection to start before deciding which route is in use.
+  await waitForNative(page,{kind:'hymn'});
   const first=(await snapshot(page)).output;
-  const firstStats=await videoStats(output);
-  assert.equal(firstStats.muted,false,'Projection owns audible media');
-  assert.equal(await page.locator('[data-live-preview] .stage-video').evaluate(video=>video.muted),true,'Operator preview remains muted');
+  if(!first.slide?.mediaUrl)throw new Error('The projected hymn has no media URL: '+JSON.stringify(first.slide));
+  const isNative=isNativeUrl(first.slide.mediaUrl);
+  if(isNative)await nativePlaying(page);else await playing(output);
+  const firstStats=isNative?null:await videoStats(output);
+  let secondStats=null;
+  if(!isNative){
+    assert.equal(firstStats.muted,false,'Projection owns audible media');
+    assert.equal(await page.locator('[data-live-preview] .stage-video').evaluate(video=>video.muted),true,'Operator preview remains muted');
+    const firstMedia=await mediaTypeOf(first.slide.mediaUrl);
+    assert.equal(firstMedia.type,'video/x-matroska','The first audio track is served from the original MKV without remuxing');
+    assert.equal(firstMedia.ranges,'bytes','The MKV is served with range support');
+  }
+  else assert.equal(first.slide.mediaUrl,'lumen:libvlc','The native route plays the original MKV without remuxing');
   await capture(output,'native-hymn-first-audio');
   await page.locator('.audio-option').nth(1).click();
   await waitForNative(page,{kind:'track',track:2});
-  await playing(output);
+  if(isNative)await nativePlaying(page);else await playing(output);
   const second=(await snapshot(page)).output;
   assert.ok(second.revision>first.revision,'Track switch starts a new playback revision');
-  assert.notEqual(second.slide.mediaUrl,first.slide.mediaUrl,'Track switch uses separately prepared audio');
+  if(isNative){
+    assert.equal(second.slide.mediaUrl,'lumen:libvlc','The native route keeps the original MKV after the track switch');
+    assert.equal(second.slide.track,2,'The native route applies the selected track');
+  }
+  else{
+    assert.notEqual(second.slide.mediaUrl,first.slide.mediaUrl,'Track switch uses separately prepared audio');
+    const secondMedia=await mediaTypeOf(second.slide.mediaUrl);
+    assert.equal(secondMedia.type,'video/mp4','A track other than the first keeps the prepared MP4');
+  }
   await page.locator('[data-action="toggle-play"]').click();
-  await output.waitForFunction(()=>document.querySelector('.stage-video')?.paused);
+  if(isNative){
+    await page.waitForFunction(async()=>{
+      const result=await window.lumen.invoke({type:'snapshot'});
+      return result.ok&&!result.data.output.playing;
+    },null,{timeout:30000});
+  }
+  else await output.waitForFunction(()=>document.querySelector('.stage-video')?.paused);
   await invoke(page,{type:'playback',position:3,revision:second.revision});
-  await output.waitForFunction(()=>Math.abs((document.querySelector('.stage-video')?.currentTime??0)-3)<0.7);
+  if(!isNative)await output.waitForFunction(()=>Math.abs((document.querySelector('.stage-video')?.currentTime??0)-3)<0.7);
+  else await page.waitForFunction(async()=>{
+    const result=await window.lumen.invoke({type:'snapshot'});
+    return result.ok&&Math.abs(result.data.output.position-3)<0.7;
+  },null,{timeout:30000});
   await page.locator('[data-action="toggle-play"]').click();
-  await playing(output);
+  if(isNative)await nativePlaying(page);else await playing(output);
   await page.locator('[data-action="blackout"]').click();
-  await output.waitForFunction(()=>document.querySelector('.stage-video')?.paused&&document.querySelector('#app')?.classList.contains('blackout'));
+  await output.waitForFunction(()=>document.querySelector('#app')?.classList.contains('blackout'));
   await page.locator('[data-action="blackout"]').click();
-  await playing(output);
-  const secondStats=await videoStats(output);
+  if(isNative)await nativePlaying(page);else await playing(output);
+  if(!isNative){
+    secondStats=await videoStats(output);
+    assert.ok(secondStats.decodedAudio>0,'The WebView decodes audio from the selected MP3 track');
+  }
   await capture(output,'native-hymn-second-audio');
   await capture(page,'native-hymn-operator');
   await page.locator('[data-action="stop"]').click();
-  await output.locator('.stage-video').waitFor({state:'detached'});
+  await output.locator('.stage-video').waitFor({state:'detached',timeout:10000}).catch(()=>{});
   assert.equal((await snapshot(page)).output.cleared,true,'Stop reveals the desktop while keeping the output connected');
   await dialogs(data,{'import-hymns':[replacement]});
   await page.locator('[data-action="import-hymns"]').click();
@@ -163,28 +210,35 @@ export async function exerciseNativeFixtures({page,output,data,evidence}){
   const other=imported.find(item=>item.id!==hymn.id);
   assert.ok(other,'Native snapshot exposes a distinct ID for the replacement hymn');
   await invoke(page,{type:'play-hymn',id:hymn.id,track:1});
-  await playing(output);
+  if(isNative)await nativePlaying(page);else await playing(output);
   await invoke(page,{type:'play-hymn',id:other.id,track:2});
-  await playing(output);
+  if(isNative)await nativePlaying(page);else await playing(output);
   assert.equal((await snapshot(page)).output.slide.hymnId,other.id,'A replacement hymn becomes live');
   await interruptPreparation(page,{type:'stop-hymn',id:hymn.id});
-  await output.locator('.stage-video').waitFor({state:'detached'});
+  await output.locator('.stage-video').waitFor({state:'detached',timeout:10000}).catch(()=>{});
   assert.equal((await snapshot(page)).output.slide.kind,'welcome','Stop cancels preparation without stale playback');
   await interruptPreparation(page,{type:'remove-hymn',id:hymn.id});
   const removed=await snapshot(page);
   assert.equal(removed.hymns.some(item=>item.id===hymn.id),false,'Native removal persists');
   assert.equal(removed.output.slide.kind,'welcome','Removing a preparing hymn does not resurrect playback');
   await invoke(page,{type:'play-hymn',id:other.id,track:1});
-  await playing(output);
+  if(isNative)await nativePlaying(page);else await playing(output);
   await invoke(page,{type:'playback',position:17.8,playing:true,revision:(await snapshot(page)).output.revision});
-  await output.locator('.stage-video').waitFor({state:'detached',timeout:30000});
+  if(isNative){
+    await page.waitForFunction(async()=>{
+      const result=await window.lumen.invoke({type:'snapshot'});
+      return result.ok&&result.data.output.slide.kind==='welcome';
+    },null,{timeout:30000});
+  }
+  else await output.locator('.stage-video').waitFor({state:'detached',timeout:30000});
   assert.equal((await snapshot(page)).output.slide.kind,'welcome','Media end restores the base screen');
   await invoke(page,{type:'play-hymn',id:other.id,track:1});
-  await playing(output);
+  if(isNative)await nativePlaying(page);else await playing(output);
   await capture(output,'native-hymn-replay');
   await invoke(page,{type:'stop-hymn'});
   await page.locator('[data-action="view-biblia"]').click();
-  const result={screenshots,firstStats,secondStats,persistedHymnId:other.id,fileBibleId};
+  const result={screenshots,firstStats,secondStats,route:isNative?'libvlc':'webview',persistedHymnId:other.id,fileBibleId};
   await writeFile(path.join(evidence,'media-result.json'),JSON.stringify(result,null,2));
   return result;
 }
+

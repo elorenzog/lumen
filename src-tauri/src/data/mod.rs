@@ -1,7 +1,7 @@
 use self::{
     database::BibleDatabase,
     hymns::NumberingCatalog,
-    models::{Bible, BibleInfo, Hymn, OldHymnCatalogEntry, Saved, Verse},
+    models::{Bible, BibleInfo, Hymn, HymnIndexEntry, OldHymnCatalogEntry, Saved, Verse},
 };
 use crate::error::{Error, Result};
 use std::{
@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-mod appearance;
+pub mod appearance;
 pub mod bible_directory;
 pub mod catalog;
 pub mod database;
@@ -31,6 +31,7 @@ pub struct Store {
     pub directory: PathBuf,
     pub saved: Saved,
     pub old_hymn_catalog: Vec<OldHymnCatalogEntry>,
+    pub hymn_index: Vec<HymnIndexEntry>,
     database: BibleDatabase,
     numbering_catalog: Option<NumberingCatalog>,
 }
@@ -50,10 +51,12 @@ impl Store {
         let database = BibleDatabase::open(&directory.join("translations.sqlite"))?;
         let numbering_catalog = hymns::read_numbering(&resources.join("hymn-numbering.json"))?;
         let old_hymn_catalog = hymns::read_old_catalog(&resources.join("hymnal-1962.json"))?;
+        let hymn_index = hymns::read_index(&resources.join("hymn-numbering.json"))?;
         let mut store = Self {
             directory: directory.into(),
             saved,
             old_hymn_catalog,
+            hymn_index,
             database,
             numbering_catalog,
         };

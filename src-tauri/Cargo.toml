@@ -52,12 +52,15 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 
 [target.'cfg(windows)'.dependencies]
 winreg = "=0.56.0"
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile = "3"
 
 [lints.rust]
-unsafe_code = "forbid"
+# Denied rather than forbidden so the Win32 platform layer can open a narrow
+# unsafe block for the window handle. Every other module stays unsafe-free.
+unsafe_code = "deny"
 unused_must_use = "deny"
 
 [lints.clippy]

@@ -1,6 +1,7 @@
 import { copyFile, mkdir, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { bundleLibVLC } from './bundle-libvlc.mjs';
 
 const require=createRequire(import.meta.url);
 const directory=path.resolve('src-tauri/tools');
@@ -25,4 +26,5 @@ for(const [dependency,file,target] of notices){
   const root=path.dirname(require.resolve(`${dependency}/package.json`));
   await copyFile(path.join(root,file),path.join(directory,target));
 }
+await bundleLibVLC();
 console.log('Herramientas multimedia nativas preparadas.');

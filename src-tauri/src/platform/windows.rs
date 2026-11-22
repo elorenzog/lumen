@@ -1,3 +1,8 @@
+// The Win32 calls in this platform layer need a narrow unsafe block to reach
+// the top-level window handle of the projection. Every other module in the
+// crate stays free of unsafe code.
+#![allow(unsafe_code)]
+
 use crate::{
     core::Core,
     error::{Error, Result},
@@ -102,6 +107,27 @@ pub fn close_output(app: &AppHandle) -> Result<()> {
         window.destroy()?;
     }
     Ok(())
+}
+
+/// The top-level window handle of the projection, used to own the native
+/// video window that renders above the projection webview.
+#[cfg(windows)]
+pub fn output_handle(app: &AppHandle) -> Option<usize> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor};
+    let window = app.get_webview_window("projection")?;
+    let handle = window.hwnd().ok()?;
+    // The webview reports its own child window, but the native video window
+    // has to be owned by the top-level projection window.
+    let raw = HWND(handle.0 as *mut std::ffi::c_void);
+    let top = unsafe { GetAncestor(raw, GA_ROOT) };
+    let owner = if top.0.is_null() { raw } else { top };
+    Some(owner.0 as usize)
+}
+
+#[cfg(not(windows))]
+pub fn output_handle(_app: &AppHandle) -> Option<usize> {
+    None
 }
 
 pub fn watch_displays(app: AppHandle) {

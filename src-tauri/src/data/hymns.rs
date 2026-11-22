@@ -1,6 +1,6 @@
 use super::{
     domain::normalize,
-    models::{Hymn, OldHymnCatalogEntry},
+    models::{Hymn, HymnIndexEntry, OldHymnCatalogEntry},
 };
 use crate::error::{Error, Result};
 use serde::Deserialize;
@@ -60,8 +60,41 @@ pub fn read_numbering(path: &Path) -> Result<Option<NumberingCatalog>> {
     }
     Ok(Some(catalog))
 }
-pub fn read_old_catalog(path: &Path) -> Result<Vec<OldHymnCatalogEntry>> {
-    #[derive(Deserialize)]
+/// Reads the bundled hymnal index, so the app can show the new and old
+/// Adventist hymnal contents before any file is imported.
+pub fn read_index(path: &Path) -> Result<Vec<HymnIndexEntry>> {
+    let raw = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
+    let catalog: NumberingCatalog = serde_json::from_slice(&raw)?;
+    if catalog.version != 1 || catalog.source.is_empty() || catalog.entries.is_empty() {
+        return Err(Error::new(
+            "hymn-catalog",
+            "El índice del himnario no es válido.",
+        ));
+    }
+    let mut entries = Vec::with_capacity(catalog.entries.len());
+    for entry in catalog.entries {
+        if entry.id == 0 || entry.number2009 == 0 || entry.titles.is_empty() {
+            return Err(Error::new(
+                "hymn-catalog",
+                "El índice del himnario contiene una entrada inválida.",
+            ));
+        }
+        entries.push(HymnIndexEntry {
+            id: entry.id.to_string(),
+            number2009: entry.number2009,
+            number1962: entry.number1962,
+            titles: entry.titles,
+        });
+    }
+    entries.sort_by_key(|entry| entry.number2009);
+    Ok(entries)
+}
+
+pub fn read_old_catalog(path: &Path) -> Result<Vec<OldHymnCatalogEntry>> {    #[derive(Deserialize)]
     struct Catalog {
         version: u32,
         edition: String,

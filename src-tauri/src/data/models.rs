@@ -1,4 +1,5 @@
 pub use super::appearance::{Appearance, BackgroundAsset, Settings};
+pub use crate::models::HymnIndexEntry;
 use crate::models::Slide;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
