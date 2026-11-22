@@ -1,5 +1,5 @@
 pub use crate::data::models::{
-    BibleInfo, History, Hymn, HymnMetadata, OldHymnCatalogEntry, ProgramItem, Saved, Settings,
+    BibleInfo, History, Hymn, HymnMetadata, ProgramItem, Saved, Settings,
     Verse,
 };
 use crate::remote::RemoteInfo;
@@ -148,7 +148,6 @@ pub struct Snapshot {
     pub saved: Saved,
     pub updates: UpdateInfo,
     pub remote: RemoteInfo,
-    pub old_hymn_catalog: Vec<OldHymnCatalogEntry>,
     pub hymn_index: Vec<HymnIndexEntry>,
     pub output: Output,
     pub displays: Vec<Display>,

@@ -90,11 +90,10 @@ impl Core {
         *self.remote.lock() = Some(Arc::new(RemoteService::new(directory, adapter, changed)));
     }
     pub fn snapshot(&self) -> Result<Snapshot> {
-        let (saved, old_hymn_catalog, hymn_index, bibles, directory) = {
+        let (saved, hymn_index, bibles, directory) = {
             let store = self.store.lock();
             (
                 store.saved.clone(),
-                store.old_hymn_catalog.clone(),
                 store.hymn_index.clone(),
                 store.infos()?,
                 store.directory.clone(),
@@ -121,7 +120,6 @@ impl Core {
             saved,
             updates: self.updates.snapshot(),
             remote,
-            old_hymn_catalog,
             hymn_index,
             output: self.output.lock().clone(),
             displays: crate::platform::displays(&self.app)?,

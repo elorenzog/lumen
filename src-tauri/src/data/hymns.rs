@@ -1,6 +1,6 @@
 use super::{
     domain::normalize,
-    models::{Hymn, HymnIndexEntry, OldHymnCatalogEntry},
+    models::{Hymn, HymnIndexEntry},
 };
 use crate::error::{Error, Result};
 use serde::Deserialize;
@@ -94,41 +94,6 @@ pub fn read_index(path: &Path) -> Result<Vec<HymnIndexEntry>> {
     Ok(entries)
 }
 
-pub fn read_old_catalog(path: &Path) -> Result<Vec<OldHymnCatalogEntry>> {    #[derive(Deserialize)]
-    struct Catalog {
-        version: u32,
-        edition: String,
-        source: String,
-        entries: Vec<OldHymnCatalogEntry>,
-    }
-    let raw = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error.into()),
-    };
-    let mut catalog: Catalog = serde_json::from_slice(&raw)?;
-    let numbers: BTreeSet<_> = catalog.entries.iter().map(|entry| entry.number).collect();
-    if catalog.version != 1
-        || catalog.edition != "1962"
-        || reqwest::Url::parse(&catalog.source).is_err()
-        || catalog.entries.len() != 527
-        || numbers != (1..=527).collect()
-        || catalog
-            .entries
-            .iter()
-            .any(|entry| entry.title.trim().is_empty() || entry.title.encode_utf16().count() > 500)
-    {
-        return Err(Error::new(
-            "hymn-catalog",
-            "El catálogo antiguo debe contener cada número del 1 al 527 exactamente una vez.",
-        ));
-    }
-    for entry in &mut catalog.entries {
-        entry.title = entry.title.trim().into();
-    }
-    catalog.entries.sort_by_key(|entry| entry.number);
-    Ok(catalog.entries)
-}
 fn title_key(title: &str) -> String {
     normalize(title)
         .split(|c: char| !c.is_alphanumeric())
@@ -159,17 +124,15 @@ pub fn annotate(hymns: &[Hymn], catalog: &NumberingCatalog) -> Vec<Hymn> {
             {
                 return result;
             }
+            // The bundled new hymnal is the only source of truth. The edition
+            // and number identify one catalog entry; the title is consulted
+            // only when that number appears in more than one entry.
             let candidates = if metadata.edition == "1962" {
                 by_old.get(&hymn.number).cloned().unwrap_or_default()
             } else {
                 by_new.get(&hymn.number).copied().into_iter().collect()
             };
-            // The bundled new hymnal is the source of truth. When the edition
-            // and number already identify one catalog entry, its equivalence
-            // applies even if the older title list words the hymn differently.
-            // Titles only disambiguate a number the catalog assigns twice, or
-            // an unidentified file that has not been given an edition yet.
-            let matches: Vec<_> = if candidates.len() == 1 && metadata.edition != "unknown" {
+            let matches: Vec<_> = if candidates.len() == 1 {
                 candidates
             } else {
                 let key = title_key(&hymn.title);

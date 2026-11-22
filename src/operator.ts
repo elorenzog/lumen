@@ -12,7 +12,6 @@ import { appearanceActions } from './appearance-actions';
 import { baseScreenActions } from './base-screen-actions';
 import { baseImageErrors } from './ui/base-screen';
 import { selectRange } from './shared/selection';
-import { selectedOldCatalog } from './shared/old-hymn-catalog';
 import { selectedIndex } from './shared/hymn-index';
 import { parseSettingsTab, settingsTabKeys } from './ui/settings';
 import { developers } from './shared/app-info';
@@ -57,8 +56,7 @@ export async function operator(root:HTMLElement):Promise<void>{
   const saveSettings=async():Promise<void>=>{await invoke({type:'settings',settings:state.snapshot.settings});};
   let projectRequest=0;
   const project=async(selected?:Slide):Promise<void>=>{
-    if(!selected&&state.view==='himnario'&&selectedOldCatalog(state.snapshot,state.selectedHymn)&&!currentHymn(state))throw new LumenError('song-unavailable','Canción no disponible. Importa y vincula un archivo antes de reproducirla.');
-    if(!selected&&state.view==='himnario'&&selectedIndex(state.snapshot,state.selectedHymn)&&!currentHymn(state))throw new LumenError('song-unavailable','Este himno es parte del índice de LUMEN, pero todavía no tiene un archivo de video. Importa el MKV para reproducirlo.');
+    if(!selected&&state.view==='himnario'&&selectedIndex(state.snapshot,state.selectedHymn)&&!currentHymn(state))throw new LumenError('song-unavailable','Este himno está en el índice de LUMEN, pero todavía no tiene un archivo de video. Importa el MKV para reproducirlo.');
     if(!selected&&state.view!=='biblia'&&state.view!=='himnario')return;
     const slide=selected??selectionSlide(state);
     if(!selected&&state.view==='himnario'&&slide.kind!=='hymn')throw new LumenError('selection','Selecciona un himno antes de reproducir.');
@@ -124,7 +122,7 @@ export async function operator(root:HTMLElement):Promise<void>{
         // A catalogue row is a browsable entry, not the media itself. When it
         // has a file linked, select that file so the track and playback follow
         // the real hymn; keep the row id when it is still unavailable.
-        const linked=selectedIndex(state.snapshot,target)?.playable??selectedOldCatalog(state.snapshot,target)?.playable;
+        const linked=selectedIndex(state.snapshot,target)?.playable;
         state.selectedHymn=linked?.id??target;
         const hymn=currentHymn(state);state.track=hymn?.tracks[0]?.index??0;render();break;}
       case 'previous-chapter':changeChapter(-1);break;

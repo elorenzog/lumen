@@ -86,22 +86,6 @@ fn import_merge_keeps_latest_metadata_when_media_probe_finishes_later() {
     assert_eq!(result, [current]);
 }
 #[test]
-fn old_catalog_contains_metadata_only_when_all_titles_are_loaded() {
-    // Given the public old hymnal catalog.
-    let folder = tempfile::tempdir().expect("directory");
-    let file = folder.path().join("old.json");
-    fs::write(&file, include_bytes!("../../../resources/hymnal-1962.json")).expect("write");
-    // When loading its independently maintained metadata.
-    let entries = hymns::read_old_catalog(&file).expect("catalog");
-    // Then all 527 ordered titles exist without any playback fields.
-    assert_eq!(entries.len(), 527);
-    assert_eq!(entries.first().map(|entry| entry.number), Some(1));
-    assert_eq!(entries.last().map(|entry| entry.number), Some(527));
-    let value = serde_json::to_value(&entries[0]).expect("JSON");
-    assert_eq!(value.as_object().expect("object").len(), 2);
-}
-
-#[test]
 fn bundled_index_lists_both_editions_before_any_import() {
     // Given the bundled hymnal index and no imported media at all.
     let folder = tempfile::tempdir().expect("directory");

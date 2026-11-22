@@ -8,8 +8,8 @@ export function hymnEditionPicker(state: UIState): string {
   // The index ships with the app, so the new edition shows its full size before
   // any file is imported.
   const summary = (edition: UIState['hymnEdition']): string =>
-    edition === '1962' && state.snapshot.oldHymnCatalog.length
-      ? `${state.snapshot.oldHymnCatalog.length} títulos`
+    edition === '1962'
+      ? `${state.snapshot.hymnIndex.filter(entry => entry.number1962 !== null).length} títulos`
       : edition === '2009' && state.snapshot.hymnIndex.length
         ? `${state.snapshot.hymnIndex.length} títulos`
         : `${count(edition)} disponibles`;

@@ -34,7 +34,6 @@
       "../resources/rv1909.json": "resources/rv1909.json",
       "../resources/bll.json": "resources/bll.json",
       "../resources/hymn-numbering.json": "resources/hymn-numbering.json",
-      "../resources/hymnal-1962.json": "resources/hymnal-1962.json",
       "tools/": "tools/",
       "../dist/remote/": "remote/",
       "../THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",

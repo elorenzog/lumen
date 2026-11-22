@@ -1,11 +1,11 @@
 use crate::remote::{RemoteHymn, RemoteLibrary, RemoteOldHymn, RemoteTrack};
 use crate::{
-    data::domain::{BOOKS, normalize},
+    data::domain::BOOKS,
     error::{Error, Result},
-    models::{Hymn, OldHymnCatalogEntry, Slide, Verse},
+    models::{Hymn, HymnIndexEntry, Slide, Verse},
 };
 
-pub(super) fn library(hymns: &[Hymn], old: &[OldHymnCatalogEntry]) -> RemoteLibrary {
+pub(super) fn library(hymns: &[Hymn], index: &[HymnIndexEntry]) -> RemoteLibrary {
     let current = hymns
         .iter()
         .map(|hymn| RemoteHymn {
@@ -31,35 +31,29 @@ pub(super) fn library(hymns: &[Hymn], old: &[OldHymnCatalogEntry]) -> RemoteLibr
             duration: hymn.duration,
         })
         .collect();
-    let old = old
+    let old = index
         .iter()
-        .map(|entry| {
+        .filter_map(|entry| entry.number1962.map(|number| (number, entry)))
+        .map(|(number, entry)| {
             let media: Vec<_> = hymns
                 .iter()
                 .filter(|hymn| {
                     hymn.metadata
                         .number1962
                         .or_else(|| (hymn.metadata.edition == "1962").then_some(hymn.number))
-                        == Some(entry.number)
+                        == Some(number)
                 })
                 .collect();
             let conflict =
                 media.len() > 1 || media.iter().any(|hymn| hymn.metadata.numbering_conflict);
-            let matching: Vec<_> = media
-                .iter()
-                .filter(|hymn| title_key(&hymn.title) == title_key(&entry.title))
-                .collect();
             let playable = if conflict {
-                match matching.as_slice() {
-                    [hymn] => Some(hymn.id.clone()),
-                    _ => None,
-                }
+                None
             } else {
                 media.first().map(|hymn| hymn.id.clone())
             };
             RemoteOldHymn {
-                number: entry.number,
-                title: entry.title.clone(),
+                number,
+                title: entry.titles.first().cloned().unwrap_or_default(),
                 hymn_id: playable,
             }
         })
@@ -68,13 +62,6 @@ pub(super) fn library(hymns: &[Hymn], old: &[OldHymnCatalogEntry]) -> RemoteLibr
         hymns: current,
         old,
     }
-}
-fn title_key(value: &str) -> String {
-    normalize(value)
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 pub(super) fn select_range(chapter: &[Verse], range: &str) -> Result<Vec<Verse>> {
     let normalized = range.replace('–', "-");

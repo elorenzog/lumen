@@ -120,7 +120,8 @@ try{
   assert.ok(initial.bibles.some(bible=>bible.count>30000),'Bundled Bible is available offline');
   assert.equal(initial.output.connected,false);
   assert.ok(initial.displays.length>0,'Native monitor discovery is available');
-  assert.equal(initial.oldHymnCatalog.length,527,'Complete old hymnal catalogue is retained');
+  assert.equal(initial.hymnIndex.length,613,'Complete new hymnal index is bundled');
+  assert.equal(initial.hymnIndex.filter(entry=>entry.number1962!==null).length,367,'The old index is derived from the same catalog');
   await page.locator('#global-search').fill('Juan 3:16');
   await page.locator('#global-search').press('Enter');
   await page.waitForFunction(()=>document.querySelectorAll('.verse').length===1);

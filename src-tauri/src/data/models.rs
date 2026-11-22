@@ -125,11 +125,6 @@ pub struct History {
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct OldHymnCatalogEntry {
-    pub number: u32,
-    pub title: String,
-}
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Saved {
     pub hymns: Vec<Hymn>,

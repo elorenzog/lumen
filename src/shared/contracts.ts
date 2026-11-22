@@ -14,8 +14,6 @@ export const trackSchema = z.object({ index: z.number().int().nonnegative(), lab
 export const hymnMetadataSchema=z.object({number1962:z.number().int().positive().nullable().default(null),number2009:z.number().int().positive().nullable().default(null),numberingSource:z.string().max(1000).default(''),numberingConflict:z.boolean().default(false),edition:z.enum(['1962','2009','unknown']).default('unknown'),favorite:z.boolean().default(false),topic:z.string().max(1000).default(''),lyrics:z.string().max(50000).default(''),lyricist:z.string().max(500).default(''),composer:z.string().max(500).default(''),references:z.string().max(2000).default(''),sungTrack:z.number().int().nonnegative().nullable().default(null),instrumentalTrack:z.number().int().nonnegative().nullable().default(null)});
 export const hymnSchema = z.object({ id: z.string(), number: z.number().int().positive(), title: z.string(), path: z.string(), duration: z.number().nonnegative(), tracks: z.array(trackSchema).min(1), size: z.number(), modified: z.number() }).extend(hymnMetadataSchema.shape);
 export type Hymn = z.infer<typeof hymnSchema>;
-export const oldHymnCatalogEntrySchema = z.object({ number: z.number().int().min(1).max(527), title: z.string().trim().min(1).max(500) });
-export type OldHymnCatalogEntry = z.infer<typeof oldHymnCatalogEntrySchema>;
 export const hymnIndexEntrySchema = z.object({ id: z.string(), number2009: z.number().int().positive(), number1962: z.number().int().positive().nullable(), titles: z.array(z.string().min(1).max(500)).min(1) });
 export type HymnIndexEntry = z.infer<typeof hymnIndexEntrySchema>;
 export const slideSchema = z.discriminatedUnion('kind', [
@@ -34,7 +32,7 @@ export const outputSchema = z.object({ slide: slideSchema, blackout: z.boolean()
 export type Output = z.infer<typeof outputSchema>;
 export const displaySchema = z.object({ id: z.number(), label: z.string(), width: z.number(), height: z.number(), primary: z.boolean() });
 export const startupInfoSchema = z.object({ supported: z.boolean(), enabled: z.boolean(), error: z.string().nullable() });
-export const snapshotSchema = savedSchema.extend({ startup:startupInfoSchema.default(()=>({supported:false,enabled:false,error:null})), updates:updateInfoSchema.default(()=>({...initialUpdateInfo})), remote:remoteInfoSchema.default(()=>({...disabledRemote})), oldHymnCatalog: z.array(oldHymnCatalogEntrySchema).default([]), hymnIndex: z.array(hymnIndexEntrySchema).default([]), output: outputSchema, displays: z.array(displaySchema), bibles: z.array(bibleSchema.omit({ verses: true }).extend({ count: z.number() })), backgroundMedia:z.array(backgroundMediaSchema).default([]) });
+export const snapshotSchema = savedSchema.extend({ startup:startupInfoSchema.default(()=>({supported:false,enabled:false,error:null})), updates:updateInfoSchema.default(()=>({...initialUpdateInfo})), remote:remoteInfoSchema.default(()=>({...disabledRemote})), hymnIndex: z.array(hymnIndexEntrySchema).default([]), output: outputSchema, displays: z.array(displaySchema), bibles: z.array(bibleSchema.omit({ verses: true }).extend({ count: z.number() })), backgroundMedia:z.array(backgroundMediaSchema).default([]) });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export const actionSchema = z.discriminatedUnion('type', [
   z.object({type:z.literal('startup-preference'),enabled:z.boolean()}),

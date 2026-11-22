@@ -6,15 +6,15 @@ import type { UIState } from './ui/state';
 import { currentHymn } from './ui/state';
 import { comparisonSlide } from './ui/comparison';
 import { searchEditionHymns } from './shared/hymn-editions';
-import { searchOldCatalog } from './shared/old-hymn-catalog';
+import { searchIndex } from './shared/hymn-index';
 type FeatureContext={readonly invoke:(action:Action)=>Promise<unknown>;readonly render:()=>void;readonly project:(slide?:Slide)=>Promise<void>};
 export function featureActions(state:UIState,context:FeatureContext){
   const {invoke,render,project}=context;
   const chooseEdition=(value:string|undefined):void=>{
     const selected=currentHymn(state);
     state.hymnEdition=value==='1962'?'1962':value==='2009'?'2009':value==='unknown'?'unknown':'all';
-    if(state.hymnEdition==='1962'&&state.snapshot.oldHymnCatalog.length){
-      const rows=searchOldCatalog(state.snapshot,{query:state.query,scope:state.hymnSearchScope,favorites:state.favoriteOnly});
+    if(state.hymnEdition==='1962'||state.hymnEdition==='2009'){
+      const rows=searchIndex(state.snapshot,state.hymnEdition,{query:state.query,scope:state.hymnSearchScope,favorites:state.favoriteOnly});
       state.selectedHymn=rows.find(row=>row.playable?.id===selected?.id&&selected!==undefined)?.id??null;
       render();return;
     }

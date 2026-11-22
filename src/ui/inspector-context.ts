@@ -1,7 +1,7 @@
 import type { Hymn, Snapshot } from '../shared/contracts';
 import { formatTime } from '../shared/domain';
 import { hymnReference } from '../shared/hymn-editions';
-import { selectedOldCatalog } from '../shared/old-hymn-catalog';
+import { selectedIndex } from '../shared/hymn-index';
 import { button, esc, icon } from './primitives';
 import { currentHymn, selectionSlide } from './state';
 import type { UIState } from './state';
@@ -23,8 +23,8 @@ export function preparationPanel(state: UIState): string {
     }
     case 'himnario': {
       const hymn = currentHymn(state);
-      const unavailable=selectedOldCatalog(state.snapshot,state.selectedHymn);
-      if(unavailable&&!hymn)return `<section class="preview-section" data-projection-context="himnario"><div class="projection-context"><span>${icon('music')} HIMNARIO ANTIGUO</span><strong>${unavailable.number} · ${esc(unavailable.title)}</strong><small>Canción no disponible</small></div><p class="preview-description">${unavailable.status==='review'?'Revisa las referencias vinculadas antes de reproducir.':'No hay un archivo de reproducción vinculado.'}</p></section>${button('project','Reproducir en pantalla','play','primary project-button','disabled')}${button('add-program','Añadir al programa','plus','ghost add-program','disabled')}`;
+      const unavailable=selectedIndex(state.snapshot,state.selectedHymn);
+      if(unavailable&&!hymn)return `<section class="preview-section" data-projection-context="himnario"><div class="projection-context"><span>${icon('music')} HIMNARIO ${unavailable.edition==='1962'?'ANTIGUO':'NUEVO'}</span><strong>${unavailable.number} · ${esc(unavailable.title)}</strong><small>Canción no disponible</small></div><p class="preview-description">${unavailable.status==='review'?'Revisa las referencias vinculadas antes de reproducir.':'No hay un archivo de reproducción vinculado.'}</p></section>${button('project','Reproducir en pantalla','play','primary project-button','disabled')}${button('add-program','Añadir al programa','plus','ghost add-program','disabled')}`;
       const pending = state.snapshot.output.preparing;
       const samePending = pending?.hymnId === hymn?.id && pending?.track === state.track;
       return `<section class="preview-section" data-projection-context="himnario"><div class="projection-context"><span>${icon('music')} HIMNARIO · PREPARACIÓN</span><strong>${hymn ? esc(hymnReference(hymn,state.hymnEdition)) : 'Selecciona un himno'}</strong><small>${hymn ? `${esc(trackLabel(hymn, state.track))} · ${formatTime(hymn.duration)}` : 'Busca por número o nombre en tu biblioteca.'}</small></div><div class="preview-label"><span>ASÍ SE VERÁ</span><span>16:9</span></div>${stageMarkup(slide, state.snapshot)}<div class="preview-description">${samePending ? 'Preparando este himno…' : 'La selección se reproduce al enviarla a la pantalla.'}</div></section>${button('project', samePending ? 'Preparando himno…' : 'Reproducir en pantalla', 'play', 'primary project-button', state.busy || !hymn || samePending ? 'disabled' : '')}${button('add-program', 'Añadir al programa', 'plus', 'ghost add-program', !hymn ? 'disabled' : '')}`;
