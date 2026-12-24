@@ -1,28 +1,81 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LUMEN · Mando</title>
-<style>body{background:#f6f5f1;color:#262c32;margin:24px auto;padding:0 16px;max-width:480px;font:16px system-ui}h1{font-size:19px;letter-spacing:5px}p{padding:18px;background:#142640;color:white;border-radius:12px;white-space:pre-line;line-height:1.7}main,div{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px}button,input{font:inherit;min-width:0;border-radius:10px;border:1px solid #deddd7;padding:14px 6px;background:white;color:inherit;text-align:center}button:active,.go{background:#315cba;color:white}#stop{color:#af3131}small{color:#697079}</style>
-<h1>LUMEN</h1><div><input id="pin" aria-label="PIN de sesión" placeholder="PIN de sesión" type="password" inputmode="numeric" maxlength="8"><button class="go" data-c="state">Conectar</button></div>
-<p id="info" role="status">Introduce el PIN de la consola.</p>
-<div><select style="font:inherit;border:1px solid #ddd;border-radius:10px" aria-label="Libro" id="book"></select><input id="verse" placeholder="Capítulo:versículo" aria-label="Referencia" value="3:16"><button class="go" data-c="ref" style="grid-column:1/3">Proyectar versículo</button></div><main><button data-c="prev">Anterior</button><button data-c="next">Siguiente</button><button class="go" data-c="project">Proyectar</button><button data-c="pause">Pausa / Seguir</button><button data-c="base">Bienvenida</button><button data-c="black">Negro</button><button data-c="voice">Cantado</button><button data-c="music">Instrumental</button><button data-c="back">−10 s</button><button data-c="forward">+10 s</button><button data-c="down">Volumen −</button><button data-c="up">Volumen +</button></main>
-<div><input id="num" aria-label="Número" placeholder="Número" inputmode="numeric" type="number" min="1"><button id="stop" data-c="stop">Detener</button><button data-c="song=">Enviar himno</button><button data-c="queue=">Enviar del programa</button></div>
-<small>Pulsa Bienvenida o Negro otra vez para restaurar la salida.</small>
-<script>
-const pin=document.querySelector('#pin'),info=document.querySelector('#info'),num=document.querySelector('#num')
-let linked=false
-const book=document.querySelector('#book'),verse=document.querySelector('#verse')
-'Génesis|Éxodo|Levítico|Números|Deuteronomio|Josué|Jueces|Rut|1 Samuel|2 Samuel|1 Reyes|2 Reyes|1 Crónicas|2 Crónicas|Esdras|Nehemías|Ester|Job|Salmos|Proverbios|Eclesiastés|Cantares|Isaías|Jeremías|Lamentaciones|Ezequiel|Daniel|Oseas|Joel|Amós|Abdías|Jonás|Miqueas|Nahúm|Habacuc|Sofonías|Hageo|Zacarías|Malaquías|Mateo|Marcos|Lucas|Juan|Hechos|Romanos|1 Corintios|2 Corintios|Gálatas|Efesios|Filipenses|Colosenses|1 Tesalonicenses|2 Tesalonicenses|1 Timoteo|2 Timoteo|Tito|Filemón|Hebreos|Santiago|1 Pedro|2 Pedro|1 Juan|2 Juan|3 Juan|Judas|Apocalipsis'.split('|').forEach((b,i)=>book.add(new Option(b,i+1)))
-book.value='43'
-async function send(cmd){
-if(cmd==='ref'){if(!/^[1-9]\d*:[1-9]\d*$/.test(verse.value)){info.textContent='Ejemplo 3:16';return}cmd='ref='+book.value+'.'+verse.value.replace(':','.')}
-if(cmd.endsWith('=')){if(!/^[1-9][0-9]*$/.test(num.value)){info.textContent='Escribe un número válido.';return}cmd+=num.value}
-try{
-const r=await fetch('/api',{method:'POST',headers:{'X-Lumen-Pin':pin.value,'X-Lumen-Command':cmd},signal:AbortSignal.timeout(4500)})
-if(!r.ok)throw Error(r.status===429?'Espera un minuto para volver a conectar.':r.status===403?'Verifica el PIN.':'Petición rechazada.')
-linked=true
-if(cmd==='state')info.textContent=await r.text()
-else setTimeout(()=>send('state'),400)
-}catch(e){linked=false;info.textContent=e.message}
-}
-document.querySelectorAll('button').forEach(b=>b.onclick=()=>send(b.dataset.c))
-pin.oninput=()=>linked=false
-setInterval(()=>{if(linked)send('state')},2500)
-</script></html>
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111d32"><link rel="icon" href="data:,">
+<title>LUMEN · Control remoto</title>
+<style>
+/*tokens*/
+*{box-sizing:border-box}body,h1,h2,h3,p{margin:0}
+body{font-family:var(--sans);background:var(--canvas);color:var(--ink)}
+button,input,select{font:inherit;min-width:0}button,summary{cursor:pointer}button:disabled{opacity:.5}
+button{border:1px solid var(--line);background:white;color:var(--ink);border-radius:8px;padding:10px 12px;min-height:44px;font-size:14px}
+button:active,.primary,[aria-pressed=true]{background:var(--accent);color:white;border-color:var(--accent)}
+[hidden]{display:none!important}
+.muted,.small-note{color:var(--muted);line-height:1.55}.small-note{font-size:13px}
+.overline{font-weight:600;letter-spacing:1.3px;font-size:11px;color:var(--gold-ink)}
+.brand-mark{display:block;width:40px;height:40px;border-radius:10px;background:var(--projection);color:var(--gold)}
+input[type=range]{width:100%;margin:0;accent-color:#efd097;touch-action:pan-y}
+/*remote*/
+.remote-header{padding:14px max(16px,calc(50% - 370px))}
+.remote-live-text:empty{display:none}.remote-live h2{font-family:var(--serif);margin-bottom:8px}
+.remote-transport>button,.remote-tabs>button{flex:1 1 auto}
+.remote-tabs{position:sticky;top:0;background:var(--canvas);padding:8px 0;margin:0 0 8px;z-index:1}
+.remote-tabs button{padding:10px 4px}
+.remote-card form>button,.remote-selection>button{width:100%;margin-top:14px}
+.remote-search{margin-top:12px}.remote-footer button{background:transparent;border:0;color:var(--accent)}
+.remote-live label{margin-top:8px;margin-bottom:0}.remote-live details{margin-top:0}
+.remote-connection{color:var(--muted)}.online{color:var(--green)}
+.remote-card{padding:18px;margin-bottom:12px}.remote-shell{padding:16px 12px}
+#notice:not(:empty){position:sticky;top:0;z-index:2;background:#fff4d9;padding:12px;border-radius:8px;margin-bottom:8px;color:#734315}
+#pin{font-size:23px;letter-spacing:5px;text-align:center}
+#position{padding:12px;background:#ffffff10;border-radius:10px}
+#songList{max-height:280px}.remote-result{overflow-wrap:anywhere}.remote-result.selected{color:var(--accent)}
+#clock{font-variant-numeric:tabular-nums}.remote-selection{overflow-wrap:anywhere}
+@media(max-width:360px){.remote-header{gap:4px;padding:12px}.remote-header>div{gap:6px}.remote-connection{font-size:11px}.remote-fields{gap:8px}.remote-card{padding:14px}}
+</style></head>
+<body class="remote-body"><div id="app">
+<header class="remote-header"><div><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 6v8M20 26v8M6 20h8M26 20h8M10 10l6 6M24 24l6 6M10 30l6-6M24 16l6-6" stroke="currentColor" stroke-width="1.4"/><path d="M20 13l4 7-4 7-4-7 4-7Z" fill="currentColor"/></svg></span><span>LUMEN<small>CONTROL REMOTO</small></span></div><span class="remote-connection" id="connection">Sin vincular</span></header>
+<main class="remote-shell">
+<p role="alert" id="notice"></p>
+<section class="remote-card remote-pair" id="pair">
+<div class="overline">TU ESPACIO DE ADORACIÓN</div><h1>Controla cada momento.</h1>
+<p class="muted">Vincula este teléfono con la computadora de LUMEN.</p>
+<form id="login"><label for="pin">PIN de 8 dígitos</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="one-time-code" placeholder="00000000"><button class="primary">Vincular teléfono</button></form>
+<p class="small-note">Busca el PIN en Remoto en la computadora. Ambos dispositivos deben estar en la misma red privada.</p>
+</section>
+<div id="desk" hidden>
+<button id="retry" hidden>Reintentar conexión</button>
+<fieldset class="remote-control-fieldset" id="controls">
+<section class="remote-card remote-live">
+<div class="remote-live-heading"><span class="overline">SALIDA DE LUMEN</span><span id="status"></span></div>
+<h2 id="title"></h2><p class="remote-live-text" id="body"></p>
+<div class="remote-transport"><button data-c="prev">‹ Anterior</button><button data-c="next">Siguiente ›</button><button data-c="pause" id="pause">Pausar</button><button data-c="stop" id="stop">Detener</button></div>
+<div id="video" hidden>
+<div class="remote-transport"><button data-c="voice">Cantado</button><button data-c="music">Instrumental</button></div>
+<div id="clock"></div><div class="remote-transport"><button data-c="back">−10 s</button><button id="seek">Cambiar posición</button><button data-c="forward">+10 s</button></div>
+<div id="position" hidden><label for="timeline">Nueva posición · <output id="target"></output></label><input type="range" id="timeline" step="1000" min="0"><div class="remote-transport"><button id="apply">Ir a esta posición</button><button id="cancel">Cancelar</button></div></div>
+</div>
+<div class="remote-transport"><button data-c="black" id="black">Pantalla negra</button><button data-c="base" id="base">Pantalla base</button><button data-c="project">Proyectar selección de la PC</button></div>
+<label for="volume">Volumen · <output id="level"></output></label><input id="volume" type="range" min="0" max="100" step="5">
+<details><summary>Pantalla de salida</summary><label for="display">Pantalla designada</label><select id="display"></select><div class="remote-transport"><button id="open">Abrir pantalla</button><button data-c="stop">Cerrar pantalla</button></div></details>
+</section>
+<nav class="remote-tabs" aria-label="Contenido"><button data-tab="bible" aria-pressed="true">Biblia</button><button data-tab="songs">Himnario</button><button data-tab="program">Programa</button></nav>
+<section class="remote-card" id="bible"><div class="overline">PREPARAR PASAJE</div><h2>Biblia</h2>
+<label for="translation">Traducción</label><select id="translation"></select>
+<form id="passage"><label for="book">Libro</label><select id="book"></select>
+<div class="remote-fields"><div><label for="chapter">Capítulo</label><input type="number" id="chapter" required min="1" max="150" value="3"></div><div><label for="range">Versículo o rango</label><input id="range" required placeholder="16 o 16-18" value="16" maxlength="9"></div></div>
+<button>Ver pasaje</button></form>
+<form id="search"><label for="query">Buscar referencia o palabras</label><div class="remote-search"><input required id="query" type="search" placeholder="Juan 3:16 o una palabra" maxlength="120"><button>Buscar</button></div></form>
+<div id="results" class="remote-results" hidden></div>
+<div class="remote-selection" id="preview" hidden><div class="overline" id="ref"></div><p id="text"></p><button id="show" class="primary">Proyectar pasaje</button></div>
+</section>
+<section class="remote-card" id="songs" hidden><div class="overline">HIMNARIO ADVENTISTA · 2009</div><h2>Preparar alabanza</h2>
+<label for="filter">Número o título</label><input type="search" id="filter" placeholder="333 o Aunque en esta vida">
+<p class="small-note" id="count"></p><div class="remote-results" id="songList"></div>
+<div id="song" class="remote-selection" hidden><h3 id="name"></h3><label for="track">Pista de audio</label><select id="track"><option value="1">Cantado</option><option value="2">Instrumental</option></select><button id="play" class="primary">Reproducir en pantalla</button></div>
+</section>
+<section class="remote-card" id="program" hidden><div class="overline">CADA MOMENTO PREPARADO</div><h2>Programa del culto</h2><p class="small-note">El programa se prepara en la computadora.</p><ol class="remote-program" id="queue"></ol></section>
+</fieldset>
+<footer class="remote-footer"><button id="refresh">Actualizar catálogo</button><button id="logout">Desvincular teléfono</button><p>La Palabra que ilumina, la alabanza que inspira.</p></footer>
+</div></main></div>
+<script>/*client*/</script></body></html>

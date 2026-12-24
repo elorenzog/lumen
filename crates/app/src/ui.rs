@@ -2,6 +2,23 @@ mod editor;
 use super::*;
 pub(crate) use editor::Editor;
 thread_local! {static DARK: std::cell::Cell<bool>=const{std::cell::Cell::new(false)};}
+#[derive(Default)]
+pub(super) struct LibraryFilter {
+    query: String,
+    focused: bool,
+    testament: usize,
+    list: bool,
+}
+impl LibraryFilter {
+    pub(super) fn blur(&mut self) {
+        self.focused = false;
+        self.query.clear();
+    }
+    fn accepts(&self, n: u8) -> bool {
+        (self.testament == 0 || self.testament == if n <= 39 { 1 } else { 2 })
+            && fold(book(n)).contains(&fold(self.query.trim()))
+    }
+}
 fn tone(c: u32) -> Rgba {
     gpui::rgb(if DARK.get() {
         match c {
@@ -31,6 +48,12 @@ const MUTED: u32 = 0x697079;
 const BLUE: u32 = 0x315cba;
 const SOFT: u32 = 0xedf1fb;
 const GOLD: u32 = 0x88652f;
+struct NavTip(&'static str);
+impl Render for NavTip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        card().p_2().text_color(tone(INK)).child(self.0)
+    }
+}
 fn row() -> Div {
     div().flex().items_center().gap_2()
 }
@@ -188,13 +211,53 @@ impl Desk {
             Pick::Text(self.bible, i, 1)
         }
     }
-    fn key(&mut self, e: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let k = &e.keystroke;
         if self.editor.is_some() {
             self.editor_key(k, cx);
             return;
         }
         if k.modifiers.alt {
+            return;
+        }
+        if self.library_filter.focused && self.section == 0 && !self.music {
+            match k.key.as_str() {
+                "escape" => self.library_filter.blur(),
+                "backspace" => {
+                    self.library_filter.query.pop();
+                }
+                "enter" => {
+                    if let Some((_, &i)) = self.bibles.get(self.bible).and_then(|b| {
+                        b.chapters
+                            .iter()
+                            .find(|((n, _), _)| self.library_filter.accepts(*n))
+                    }) {
+                        self.choose(Pick::Text(self.bible, i, 1))
+                    }
+                }
+                "v" if k.modifiers.control => {
+                    if let Some(s) = cx.read_from_clipboard().and_then(|x| x.text()) {
+                        self.library_filter.query = s.trim().chars().take(36).collect();
+                    }
+                }
+                _ => {
+                    let c = if k.key == "space" {
+                        " "
+                    } else {
+                        k.key_char.as_deref().unwrap_or(&k.key)
+                    };
+                    if !k.modifiers.control && c.chars().count() == 1 {
+                        if self.library_filter.query.len() < 72 {
+                            self.library_filter.query.push_str(c)
+                        }
+                    } else {
+                        self.library_filter.blur();
+                        self.key(e, window, cx);
+                        return;
+                    }
+                }
+            }
+            cx.notify();
             return;
         }
         if k.modifiers.control {
@@ -272,14 +335,16 @@ impl Desk {
     }
     fn nav(&self, compact: bool, cx: &Context<Self>) -> Div {
         let mut side = col()
-            .w(px(if compact { 145. } else { 192. }))
+            .w(px(if compact { 66. } else { 184. }))
             .flex_none()
             .h_full()
             .p_3()
             .gap_1()
             .border_r_1()
             .border_color(tone(LINE))
-            .child(caption("ESPACIO DE CULTO").p_2());
+            .when(!compact, |s| {
+                s.child(caption("ESPACIO DE ADORACIÓN").text_size(px(10.)).p_2())
+            });
         for (i, (glyph, label)) in [
             ('\u{e82d}', "Biblia"),
             ('\u{e8d6}', "Himnario"),
@@ -298,7 +363,23 @@ impl Desk {
                 self.section == i
             };
             if i == 6 {
-                side=side.child(div().flex_1()).child(btn(cx,"¿Cómo funciona?",self.section==7,|d,_|{d.section=7;d.selector=0})).when(!compact,|s|s.child(col().p_3().child(div().font_family("Georgia").italic().text_lg().text_color(tone(MUTED)).child("«Lámpara es a mis pies tu palabra, y lumbrera a mi camino.»")).child(caption("SALMO 119:105").text_color(tone(GOLD)))))
+                side = side.child(div().flex_1()).child(
+                    row()
+                        .id("help-nav")
+                        .h_10()
+                        .px_2()
+                        .rounded_md()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(tone(SOFT)))
+                        .on_click(cx.listener(|d, _, _, cx| {
+                            d.section = 7;
+                            d.selector = 0;
+                            d.library_filter.blur();
+                            cx.notify()
+                        }))
+                        .child(icon('\u{e897}'))
+                        .when(!compact, |s| s.child("¿Cómo funciona?")),
+                );
             }
             side = side.child(
                 row()
@@ -317,6 +398,7 @@ impl Desk {
                     .on_click(cx.listener(move |d, _, _, cx| {
                         d.section = if i < 2 { 0 } else { i };
                         d.status.clear();
+                        d.library_filter.blur();
                         d.selector = 0;
                         if i < 2 {
                             d.music = i == 1;
@@ -325,7 +407,11 @@ impl Desk {
                         cx.notify()
                     }))
                     .child(icon(glyph))
-                    .child(label)
+                    .when(!compact, |s| s.child(label))
+                    .when(compact, |s| {
+                        s.justify_center()
+                            .tooltip(move |_, cx| cx.new(move |_| NavTip(label)).into())
+                    })
                     .when(i == 2 && !compact, |s| {
                         s.child(caption(format!("{}", self.queue.len())))
                     }),
@@ -333,55 +419,140 @@ impl Desk {
         }
         side
     }
-    fn books(&self, cx: &Context<Self>) -> Div {
+    fn books(&self, compact: bool, cx: &Context<Self>) -> Div {
         let mut side = col()
-            .w(px(235.))
+            .w(px(if compact { 202. } else { 228. }))
             .flex_none()
             .h_full()
-            .p_4()
+            .p_3()
+            .gap_2()
             .border_r_1()
             .border_color(tone(LINE))
-            .child(caption("BIBLIOTECA"));
+            .child(
+                row()
+                    .justify_between()
+                    .child(caption("BIBLIOTECA"))
+                    .child(icon('\u{e82d}')),
+            );
         if let Some(b) = self.bibles.get(self.bible) {
             let x = &b.verses[self.verse];
-            side = side
-                .child(btn(
-                    cx,
-                    format!("{}     ⌄", b.abbreviation),
-                    self.selector == 1,
-                    |d, _| d.selector = if d.selector == 1 { 0 } else { 1 },
-                ))
-                .child(
-                    row()
-                        .justify_between()
-                        .child("Libros de la Biblia")
-                        .child(caption("66")),
-                );
-            let mut grid = row()
+            let filter = &self.library_filter;
+            let mut tabs = row().gap_1().id("testaments");
+            for (i, t) in ["Todos", "A. T.", "N. T."].into_iter().enumerate() {
+                tabs = tabs.child(
+                    btn(cx, t, filter.testament == i, move |d, _| {
+                        d.library_filter.testament = i
+                    })
+                    .flex_1()
+                    .px_1()
+                    .text_xs(),
+                )
+            }
+            let mut grid = div()
+                .flex()
                 .items_start()
                 .gap_1()
                 .flex_wrap()
-                .id("books")
+                .id(("books", filter.testament))
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll();
-            for n in 1..=66 {
+            let mut count = 0;
+            let names = "Gén Éxo Lev Núm Deut Jos Jue Rut 1Sam 2Sam 1Re 2Re 1Cr 2Cr Esd Neh Est Job Sal Prov Ecl Cant Isa Jer Lam Eze Dan Os Joel Am Abd Jon Miq Nah Hab Sof Hag Zac Mal Mat Mar Luc Juan Hech Rom 1Cor 2Cor Gál Ef Flp Col 1Tes 2Tes 1Tim 2Tim Tit Flm Heb Sant 1Pe 2Pe 1Jn 2Jn 3Jn Jud Apoc";
+            for (n, name) in (1u8..=66).zip(names.split_whitespace()) {
                 let Some((_, &idx)) = b.chapters.range((n, 0)..=(n, u16::MAX)).next() else {
                     continue;
                 };
-                let name = "Gén Éxo Lev Núm Deut Jos Jue Rut 1Sam 2Sam 1Re 2Re 1Cr 2Cr Esd Neh Est Job Sal Prov Ecl Cant Isa Jer Lam Eze Dan Os Joel Am Abd Jon Miq Nah Hab Sof Hag Zac Mal Mat Mar Luc Juan Hech Rom 1Cor 2Cor Gál Ef Flp Col 1Tes 2Tes 1Tim 2Tim Tit Flm Heb Sant 1Pe 2Pe 1Jn 2Jn 3Jn Jud Apoc".split_whitespace().nth(n as usize-1).unwrap_or(book(n));
-                grid = grid.child(
-                    div().id(("book", n as usize)).w(px(62.)).child(
-                        btn(cx, name, n == x.book, move |d, _| {
-                            d.choose(Pick::Text(d.bible, idx, 1))
-                        })
-                        .w_full()
-                        .text_xs()
-                        .when(n != x.book, |s| s.bg(tone(BG)).border_0()),
-                    ),
+                if !filter.accepts(n) {
+                    continue;
+                }
+                count += 1;
+                let entry = btn(
+                    cx,
+                    if filter.list { book(n) } else { name },
+                    n == x.book,
+                    move |d, _| d.choose(Pick::Text(d.bible, idx, 1)),
                 )
+                .px_1()
+                .text_xs()
+                .h(px(32.))
+                .when(filter.list, |s| s.w_full().justify_start().px_2())
+                .when(!filter.list, |s| s.w(relative(0.31)));
+                grid = grid.child(if n == x.book { primary(entry) } else { entry })
             }
-            side = side.child(grid)
+            if count == 0 {
+                grid = grid.child(caption("Sin coincidencias"))
+            }
+            side = side
+                .child(caption("Traducción"))
+                .child(
+                    btn(cx, b.abbreviation.clone(), self.selector == 1, |d, _| {
+                        d.library_filter.blur();
+                        d.selector = if d.selector == 1 { 0 } else { 1 }
+                    })
+                    .justify_between()
+                    .child(icon('\u{e70d}')),
+                )
+                .when(self.selector == 1, |s| s.child(self.choices(cx)))
+                .child(
+                    row()
+                        .border_t_1()
+                        .border_color(tone(LINE))
+                        .pt_2()
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("1. Elige un libro"),
+                        )
+                        .child(caption(count.to_string()))
+                        .child(div().flex_1())
+                        .child(
+                            btn(
+                                cx,
+                                if filter.list { "▦" } else { "☰" },
+                                false,
+                                |d, _| d.library_filter.list ^= true,
+                            )
+                            .py_0(),
+                        ),
+                )
+                .child(
+                    row()
+                        .id("book-search")
+                        .cursor_text()
+                        .h_9()
+                        .flex_none()
+                        .bg(tone(WHITE))
+                        .border_1()
+                        .rounded_md()
+                        .border_color(tone(if filter.focused { BLUE } else { LINE }))
+                        .px_2()
+                        .on_click(cx.listener(|d, _, _, cx| {
+                            d.library_filter.focused = true;
+                            d.selector = 0;
+                            cx.notify()
+                        }))
+                        .child(icon('\u{e721}'))
+                        .child(
+                            caption(if filter.focused {
+                                format!("{}│", filter.query)
+                            } else {
+                                "Buscar un libro".into()
+                            })
+                            .flex_1()
+                            .truncate(),
+                        )
+                        .when(filter.focused, |s| {
+                            s.child(
+                                btn(cx, "×", false, |d, _| d.library_filter.blur())
+                                    .py_0()
+                                    .border_0()
+                                    .on_click(cx.listener(|_, _, _, cx| cx.stop_propagation())),
+                            )
+                        }),
+                )
+                .child(tabs)
+                .child(grid);
         }
         side.child(btn(cx, "＋ Importar Biblia", false, Self::import_bible))
     }
@@ -436,44 +607,130 @@ impl Desk {
         }
         col().child(choices)
     }
-    fn reading(&self, wide: bool, cx: &Context<Self>) -> Div {
-        let mut pane = col().flex_1().min_w_0().h_full().bg(tone(WHITE)).gap_0();
-        if self.music {
-            pane = pane.child(
+    fn hymn_detail(&self, cx: &Context<Self>) -> Div {
+        let slide = self.slide(self.pick());
+        let linked = self.songs.get(self.song).is_some_and(|h| h.path.is_some());
+        col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .bg(tone(WHITE))
+            .p_5()
+            .child(
+                row()
+                    .justify_between()
+                    .child(caption(format!("Himnario   ›   {}", slide.title)))
+                    .child(caption("EDICIÓN 2009").text_color(tone(GOLD))),
+            )
+            .child(
                 col()
-                    .p_5()
-                    .child(caption("MÚSICA   /   EDICIÓN 2009").text_color(tone(GOLD)))
-                    .child(heading("Himnario Adventista"))
+                    .id("detail")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .pt_4()
+                    .child(caption("HIMNARIO ADVENTISTA"))
+                    .child(
+                        div()
+                            .text_size(px(50.))
+                            .line_height(px(60.))
+                            .text_color(tone(BLUE))
+                            .child(format!("{:03}", self.song + 1)),
+                    )
+                    .child(heading(slide.body))
+                    .child(caption(if linked {
+                        "Video MKV vinculado"
+                    } else {
+                        "Sin video · Vincula un archivo MKV para reproducirlo."
+                    }))
                     .child(
                         row()
                             .flex_wrap()
-                            .child(caption(format!("{} de 613 videos", self.linked)))
-                            .child(btn(cx, "Elegir carpeta", false, Self::select_folder))
                             .child(btn(cx, "Vincular MKV", false, Self::attach_video))
                             .child(btn(cx, "Revisar colección", false, |d, cx| {
                                 d.section = 8;
                                 d.check_songs(cx)
-                            }))
-                            .child(btn(cx, "Cantado", self.track == 1, |d, _| {
-                                d.change_track(1)
-                            }))
-                            .child(btn(cx, "Instrumental", self.track == 2, |d, _| {
-                                d.change_track(2)
                             })),
                     )
+                    .child(
+                        div()
+                            .pt_4()
+                            .border_t_1()
+                            .border_color(tone(LINE))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Elige cómo acompañar la alabanza"),
+                    )
+                    .children([(1, "Cantado"), (2, "Instrumental")].into_iter().map(
+                        |(track, name)| {
+                            btn(cx, name, self.track == track, move |d, _| {
+                                d.change_track(track)
+                            })
+                            .justify_between()
+                            .p_3()
+                            .child(icon(if self.track == track {
+                                '\u{e73e}'
+                            } else {
+                                '\u{ecca}'
+                            }))
+                        },
+                    ))
                     .when_some(self.track_gap, |s, g| {
                         s.child(
                             caption(format!("La pista instrumental termina {g} s antes."))
                                 .text_color(tone(GOLD)),
                         )
-                    }),
+                    })
+                    .when(linked, |s| {
+                        s.child(
+                            primary(btn(cx, "Reproducir en pantalla", true, Self::project)).py_2(),
+                        )
+                    })
+                    .child(btn(cx, "＋ Añadir al programa", false, |d, _| d.add())),
             )
+    }
+    fn reading(&self, compact: bool, cx: &Context<Self>) -> Div {
+        let mut pane = col().flex_1().min_w_0().h_full().bg(tone(WHITE)).gap_0();
+        if self.music {
+            pane = col()
+                .w(px(if compact { 220. } else { 260. }))
+                .flex_none()
+                .h_full()
+                .gap_0()
+                .border_r_1()
+                .border_color(tone(LINE))
+                .child(
+                    col()
+                        .p_3()
+                        .gap_2()
+                        .child(caption("HIMNARIO ADVENTISTA"))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Himnos de 2009"),
+                        )
+                        .child(caption(format!("{} de 613 videos vinculados", self.linked)))
+                        .child(btn(cx, "Elegir carpeta", false, Self::select_folder)),
+                )
         } else if let Some(b) = self.bibles.get(self.bible) {
             let x = &b.verses[self.verse];
             let mut top = col()
-                .gap_2()
-                .px_5()
+                .gap_1()
+                .px_4()
                 .py_3()
+                .flex_none()
+                .child(
+                    row()
+                        .justify_between()
+                        .child(caption(format!("Biblia   ›   {}", book(x.book))))
+                        .child(
+                            caption(b.abbreviation.clone())
+                                .bg(tone(SOFT))
+                                .text_color(tone(BLUE))
+                                .rounded_md()
+                                .px_2()
+                                .py_1(),
+                        ),
+                )
                 .child(
                     caption(if x.book <= 39 {
                         "ANTIGUO TESTAMENTO"
@@ -485,59 +742,68 @@ impl Desk {
                 .child(
                     row()
                         .flex_wrap()
-                        .child(heading(format!("{} {}", book(x.book), x.chapter)))
+                        .child(
+                            div()
+                                .text_size(px(25.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(book(x.book)),
+                        )
                         .child(div().flex_1())
+                        .child({
+                            let index = b
+                                .chapters
+                                .range((x.book, 0)..(x.book, x.chapter))
+                                .next_back()
+                                .map(|(_, &i)| i);
+                            btn(cx, "‹", false, move |d, _| {
+                                if let Some(i) = index {
+                                    d.choose(Pick::Text(d.bible, i, 1))
+                                }
+                            })
+                            .when(index.is_none(), |s| s.opacity(0.35).cursor_default())
+                        })
                         .child(btn(
                             cx,
-                            b.abbreviation.clone(),
-                            self.selector == 1,
-                            |d, _| d.selector = if d.selector == 1 { 0 } else { 1 },
+                            format!("Capítulo {}  ⌄", x.chapter),
+                            self.selector == 4,
+                            |d, _| d.selector = if d.selector == 4 { 0 } else { 4 },
                         ))
-                        .child(btn(
-                            cx,
-                            self.compare
-                                .map(|i| format!("Comparar · {}", self.bibles[i].abbreviation))
-                                .unwrap_or("Comparar".into()),
-                            self.selector == 2,
-                            |d, _| d.selector = if d.selector == 2 { 0 } else { 2 },
-                        )),
+                        .child({
+                            let index = b
+                                .chapters
+                                .range((x.book, x.chapter.saturating_add(1))..=(x.book, u16::MAX))
+                                .next()
+                                .map(|(_, &i)| i);
+                            btn(cx, "›", false, move |d, _| {
+                                if let Some(i) = index {
+                                    d.choose(Pick::Text(d.bible, i, 1))
+                                }
+                            })
+                            .when(index.is_none(), |s| s.opacity(0.35).cursor_default())
+                        }),
                 );
-            if matches!(self.selector, 1 | 2) {
+            if self.selector == 2 {
                 top = top.child(self.choices(cx))
             }
             pane = pane.child(top);
-            let mut quick = col().gap_2().bg(tone(BG)).px_5().py_3().flex_none();
-            if !wide {
-                quick = quick.child(
-                    row()
-                        .child(btn(cx, "Libros", self.selector == 3, |d, _| {
-                            d.selector = if d.selector == 3 { 0 } else { 3 }
-                        }))
-                        .child(btn(cx, "Importar Biblia", false, Self::import_bible)),
-                );
-            }
-            if self.selector == 3 {
-                let mut list = row()
-                    .flex_wrap()
-                    .id("allbooks")
-                    .max_h(px(126.))
-                    .overflow_y_scroll();
-                for n in 1..=66 {
-                    if let Some((_, &i)) = b.chapters.range((n, 0)..=(n, u16::MAX)).next() {
-                        list = list.child(btn(cx, book(n), n == x.book, move |d, _| {
-                            d.choose(Pick::Text(d.bible, i, 1))
-                        }))
-                    }
-                }
-                quick = quick.child(list)
-            } else if self.selector == 0 {
+            let mut quick = col().gap_2().bg(tone(BG)).px_4().py_2().flex_none();
+            if self.selector == 4 || (self.selector != 2 && self.query.is_empty()) {
                 for chapter in [true, false] {
+                    if !chapter && self.selector == 4 {
+                        break;
+                    }
                     let mut grid = row()
                         .gap_1()
                         .flex_wrap()
                         .flex_1()
                         .id(if chapter { "chapters" } else { "verses" })
-                        .max_h(px(if chapter { 73. } else { 109. }))
+                        .max_h(px(if self.selector == 4 {
+                            195.
+                        } else if chapter {
+                            66.
+                        } else {
+                            98.
+                        }))
                         .overflow_y_scroll();
                     let items: Vec<_> = if chapter {
                         b.chapters
@@ -576,15 +842,21 @@ impl Desk {
                         row()
                             .items_start()
                             .child(
-                                caption(if chapter { "Capítulo" } else { "Versículo" })
-                                    .w(px(60.))
-                                    .pt_2(),
+                                caption(if chapter {
+                                    "2. Capítulo"
+                                } else {
+                                    "3. Versículo"
+                                })
+                                .w(px(76.))
+                                .pt_2(),
                             )
                             .child(grid),
                     )
                 }
             }
-            pane = pane.child(quick)
+            if self.selector == 4 || (self.selector != 2 && self.query.is_empty()) {
+                pane = pane.child(quick)
+            }
         }
         let pages = self.hits.len().div_ceil(PAGE).max(1);
         pane = pane.child(
@@ -599,15 +871,30 @@ impl Desk {
                     if self.music { "himnos" } else { "versículos" }
                 )))
                 .child(div().flex_1())
-                .child(btn(cx, "‹", false, |d, _| {
-                    d.page = d.page.saturating_sub(1);
-                    d.scroll.scroll_to_item(0)
-                }))
-                .child(caption(format!("{} / {pages}", self.page + 1)))
-                .child(btn(cx, "›", false, move |d, _| {
-                    d.page = (d.page + 1).min(pages - 1);
-                    d.scroll.scroll_to_item(0)
-                })),
+                .when(!self.music, |s| {
+                    s.child(
+                        btn(
+                            cx,
+                            self.compare
+                                .map(|i| format!("Comparar · {}", self.bibles[i].abbreviation))
+                                .unwrap_or("Comparar".into()),
+                            self.selector == 2,
+                            |d, _| d.selector = if d.selector == 2 { 0 } else { 2 },
+                        )
+                        .text_xs(),
+                    )
+                })
+                .when(pages > 1, |s| {
+                    s.child(btn(cx, "‹", false, |d, _| {
+                        d.page = d.page.saturating_sub(1);
+                        d.scroll.scroll_to_item(0)
+                    }))
+                    .child(caption(format!("{} / {pages}", self.page + 1)))
+                    .child(btn(cx, "›", false, move |d, _| {
+                        d.page = (d.page + 1).min(pages - 1);
+                        d.scroll.scroll_to_item(0)
+                    }))
+                }),
         );
         let mut list = col()
             .gap_1()
@@ -633,7 +920,13 @@ impl Desk {
                 .flex_none()
                 .rounded_md()
                 .cursor_pointer()
-                .when(active, |s| s.bg(tone(SOFT)).text_color(tone(BLUE)))
+                .when(self.music, |s| s.gap_2().p_2())
+                .when(active, |s| {
+                    s.border_l_2()
+                        .border_color(tone(BLUE))
+                        .bg(tone(SOFT))
+                        .text_color(tone(BLUE))
+                })
                 .hover(|s| s.bg(tone(0xf0f3f9)))
                 .on_click(cx.listener(move |d, e: &ClickEvent, _, cx| {
                     let mut p = pick;
@@ -660,8 +953,12 @@ impl Desk {
                 let h = &self.songs[i];
                 item = item
                     .child(caption(format!("{:03}", i + 1)).text_color(tone(BLUE)))
-                    .child(div().flex_1().text_base().child(h.title.clone()))
-                    .child(caption(if h.path.is_some() { "MKV" } else { "Sin video" }))
+                    .child(div().flex_1().min_w_0().child(h.title.clone()))
+                    .child(caption("●").text_color(tone(if h.path.is_some() {
+                        0x247556
+                    } else {
+                        LINE
+                    })))
             } else {
                 let v = &self.bibles[self.bible].verses[i];
                 item = item.items_start().child(
@@ -707,7 +1004,19 @@ impl Desk {
                 "Sin coincidencias. Prueba con otra palabra o referencia."
             }))
         }
-        pane.child(list)
+        pane.child(list).when(!self.music, |s| {
+            s.child(
+                row()
+                    .flex_none()
+                    .justify_between()
+                    .border_t_1()
+                    .border_color(tone(LINE))
+                    .px_4()
+                    .py_2()
+                    .child(caption(self.slide(self.pick()).title).text_color(tone(BLUE)))
+                    .child(caption("Mayús + clic para ampliar")),
+            )
+        })
     }
 
     fn collection(&self, cx: &Context<Self>) -> Div {
@@ -858,39 +1167,107 @@ impl Desk {
         col().h_full().flex_1().min_w_0().p_5().child(heading("Revisión del himnario")).child(caption("Comprueba archivos ausentes y diferencias de duración cuando el MKV incluye las etiquetas de ambas pistas.")).child(row().flex_wrap().child(btn(cx,"Volver",false,|d,_|d.section=0)).child(btn(cx,"Revisar de nuevo",false,Self::check_songs)).child(if self.checking{"Revisando…".into()}else{format!("{} avisos",self.checks.len())})).child(list)
     }
     fn remote_panel(&self, cx: &Context<Self>) -> Div {
-        let mut panel=col().flex_1().min_w_0().p_5().child(caption("ESPACIO DE CULTO").text_color(tone(GOLD))).child(heading("Control remoto")).child("Conecta el teléfono a la misma red privada que la computadora. Abre la dirección en el navegador del teléfono y escribe el PIN.");
+        let mut panel=col().flex_1().min_w_0().h_full().p_5().child(caption("ESPACIO DE CULTO").text_color(tone(GOLD))).child(heading("Control remoto")).child("Conecta el teléfono al mismo Wi-Fi que la computadora. Controla los pasajes, los himnos y el programa sin Internet.");
+        let mut content = col()
+            .id("remote-setup")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll();
         if let Some(r) = &self.remote {
-            panel = panel.child(
+            content = content.child(
                 card()
-                    .child(caption("DIRECCIÓN LOCAL"))
-                    .child(heading(format!("http://{}", r.address)))
-                    .child(caption("PIN DE ESTA SESIÓN"))
-                    .child(heading(r.pin.clone()))
+                    .flex_none()
+                    .child(
+                        caption(if r.connected() {
+                            "● Mando conectado"
+                        } else {
+                            "● Listo para vincular"
+                        })
+                        .text_color(tone(0x247556)),
+                    )
+                    .child(
+                        row()
+                            .flex_wrap()
+                            .gap_4()
+                            .child(img(r.qr.clone()).size(px(198.)).flex_none())
+                            .child(
+                                col()
+                                    .flex_1()
+                                    .min_w(px(212.))
+                                    .gap_1()
+                                    .child("1. Escanea el QR o abre la dirección")
+                                    .child(
+                                        div()
+                                            .text_color(tone(BLUE))
+                                            .child(format!("http://{}", r.address)),
+                                    )
+                                    .child("2. Introduce este PIN en el teléfono")
+                                    .child(heading(r.pin.clone()))
+                                    .child(caption("El PIN se mantiene fuera del QR.")),
+                            ),
+                    )
                     .child(btn(
                         cx,
-                        "Renovar PIN",
+                        "Cambiar PIN y desconectar teléfonos",
                         true,
                         |d, _| match remote::Remote::start() {
                             Ok(r) => d.remote = Some(r),
                             Err(e) => d.status = e.to_string(),
                         },
                     ))
-                    .child(btn(cx, "Desconectar dispositivos", false, |d, _| {
+                    .child(btn(cx, "Desactivar control remoto", false, |d, _| {
                         d.remote = None
                     })),
             )
         } else {
-            panel = panel.child(primary(btn(cx, "Activar control remoto", true, |d, _| {
-                match remote::Remote::start() {
+            content = content.child(primary(btn(
+                cx,
+                "Activar y mostrar código QR",
+                true,
+                |d, _| match remote::Remote::start() {
                     Ok(r) => {
                         d.remote = Some(r);
                         d.status.clear()
                     }
                     Err(e) => d.status = e.to_string(),
-                }
-            })))
+                },
+            )))
         }
+        panel = panel.child(
+            content.child(
+                card()
+                    .flex_none()
+                    .child("Desde tu teléfono")
+                    .child(caption(
+                        "Biblia  ·  Busca y revisa un pasaje antes de proyectarlo.",
+                    ))
+                    .child(caption(
+                        "Himnario  ·  Elige la pista y controla la reproducción.",
+                    ))
+                    .child(caption(
+                        "Programa  ·  Proyecta los elementos preparados en la consola.",
+                    )),
+            ),
+        );
         panel.child(caption("Usa una red de confianza. La sesión utiliza HTTP local sin cifrar. Al desactivar el mando se invalida el PIN."))
+    }
+    fn updates_panel(&self, cx: &Context<Self>) -> Div {
+        let automatic = !self.prefs.manual_updates;
+        card().flex_none()
+            .child(format!("Actualizaciones  ·  LUMEN {}  ·  Windows x64",env!("CARGO_PKG_VERSION")))
+            .child(caption("Descarga versiones estables de GitHub en segundo plano. Tú decides cuándo instalar."))
+            .child(row().flex_wrap()
+                .child(btn(cx,if automatic{"✓ Descarga automática"}else{"Activar descarga automática"},automatic,|d,cx|{
+                    d.prefs.manual_updates^=true;
+                    d.save();
+                    if !d.prefs.manual_updates{d.check_updates(cx)}
+                }))
+                .child(btn(cx,if self.updates.busy{"Buscando…"}else{"Buscar y descargar"},false,Self::check_updates)))
+            .when(!self.updates.message.is_empty(),|s|s.child(caption(self.updates.message.clone())))
+            .when(self.updates.ready.is_some(),|s|s.child(primary(btn(cx,"Mostrar instalador",false,|d,cx|{
+                if let Some(p)=&d.updates.ready{cx.reveal_path(p)}
+            }))))
+            .child(row().flex_wrap().child(btn(cx,"Ver publicaciones",false,|_,cx|cx.open_url("https://github.com/elorenzog/lumen/releases"))).child(btn(cx,"Proyecto en GitHub",false,|_,cx|cx.open_url("https://github.com/elorenzog/lumen"))))
     }
     fn settings(&self, cx: &Context<Self>) -> Div {
         col().flex_1().min_w_0().h_full().p_5().child(heading("Ajustes de proyección"))
@@ -900,7 +1277,7 @@ impl Desk {
  .child(card().flex_none().child("Diseño de versículos").child(caption("Edita el fondo, el texto, la cita y el separador. Guarda temas para distintos momentos del culto.")).child(primary(btn(cx,"Abrir editor de versículos",true,Self::edit_style)).self_start()))
  .child(card().flex_none().child("Pantalla de bienvenida").child(row().child(btn(cx,"Imagen completa",self.prefs.base_fit,|d,_|{d.prefs.base_fit=true;d.save()})).child(btn(cx,"Llenar pantalla",!self.prefs.base_fit,|d,_|{d.prefs.base_fit=false;d.save()}))).child(row().flex_wrap().child(btn(cx,"Cambiar imagen",false,|d,cx|d.choose_image(true,cx))).child(btn(cx,"Usar original",false,|d,_|{d.prefs.base=None;d.save()})).child(btn(cx,"Mostrar bienvenida",true,|d,cx|d.curtain(true,cx)))))
  .child(card().flex_none().child("Biblioteca local").child(row().flex_wrap().child(btn(cx,"Importar Biblias",false,Self::import_bible)).child(btn(cx,"Importar carpeta",false,|d,cx|d.import_sources(true,cx))).child(btn(cx,"Carpeta de videos",false,Self::select_folder))))
- .child(card().flex_none().child(format!("LUMEN   ·   {}   ·   Windows x64",env!("CARGO_PKG_VERSION"))).child(caption("Para actualizar, cierra la proyección y ejecuta el instalador de una versión GPUI posterior. Conserva el perfil local.")).child(row().flex_wrap().child(btn(cx,"Ver publicaciones",false,|_,cx|cx.open_url("https://github.com/elorenzog/lumen/releases"))).child(btn(cx,"Proyecto en GitHub",false,|_,cx|cx.open_url("https://github.com/elorenzog/lumen")))))
+ .child(self.updates_panel(cx))
  .child(card().flex_none().child("Atajos de teclado").child("Ctrl + L   Buscar     ·     Ctrl + D   Favorito     ·     Ctrl + Intro   Añadir al programa").child("F5   Proyectar     ·     F6   Bienvenida     ·     F7   Negro     ·     F8   Detener").child("Mayús + clic   Ampliar pasaje     ·     Espacio   Pausar video")))
     }
     fn monitor(&self, width: Pixels, cx: &Context<Self>) -> Div {
@@ -1014,7 +1391,15 @@ impl Desk {
                             d.project(cx)
                         }
                     }))
-                    .child(caption(format!("{} versículo(s)", self.span)))
+                    .child(caption(format!(
+                        "{} {}",
+                        self.span,
+                        if self.span == 1 {
+                            "versículo"
+                        } else {
+                            "versículos"
+                        }
+                    )))
                     .child(btn(cx, "＋", false, |d, cx| {
                         if d.bibles
                             .get(d.bible)
@@ -1028,12 +1413,79 @@ impl Desk {
                     })),
             )
         }
-        let mut body = col()
+        let body = col()
             .id("monitor")
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .gap_2()
+            .child(
+                row()
+                    .flex_none()
+                    .justify_between()
+                    .flex_wrap()
+                    .child(caption("Pantalla de salida"))
+                    .child(
+                        btn(
+                            cx,
+                            if self.automatic {
+                                "✓ Automático"
+                            } else {
+                                "○ Automático"
+                            },
+                            self.automatic,
+                            |d, _| d.automatic ^= true,
+                        )
+                        .text_xs()
+                        .py_1(),
+                    ),
+            )
             .child(displays)
+            .child(btn(
+                cx,
+                if self.screen.is_some() {
+                    "Cerrar proyección"
+                } else {
+                    "Abrir proyección"
+                },
+                false,
+                |d, cx| {
+                    if d.screen.is_some() {
+                        d.stop(cx)
+                    } else {
+                        d.curtain(true, cx)
+                    }
+                },
+            ))
+            .when_some(self.output.as_ref(), |s, out| {
+                s.child(caption("PANTALLA DE LA IGLESIA").text_color(tone(0x247556)))
+                    .child(frame(out))
+            })
+            .when(self.screen.is_some(), |s| {
+                s.child(
+                    row()
+                        .flex_wrap()
+                        .child(
+                            btn(
+                                cx,
+                                if self.cover == Some(false) {
+                                    "Mostrar pantalla"
+                                } else {
+                                    "Ocultar pantalla"
+                                },
+                                self.cover == Some(false),
+                                |d, cx| d.curtain(false, cx),
+                            )
+                            .text_xs(),
+                        )
+                        .child(
+                            btn(cx, "Inicio", self.cover == Some(true), |d, cx| {
+                                d.curtain(true, cx)
+                            })
+                            .text_xs(),
+                        ),
+                )
+            })
             .child(selected)
             .child(
                 row()
@@ -1049,37 +1501,7 @@ impl Desk {
                     false,
                     Self::edit_style,
                 ))
-            })
-            .child(
-                primary(btn(
-                    cx,
-                    if self.music {
-                        "Reproducir en pantalla"
-                    } else {
-                        "Proyectar selección"
-                    },
-                    true,
-                    Self::project,
-                ))
-                .py_2(),
-            )
-            .child(btn(cx, "＋   Añadir al programa", false, |d, _| d.add()))
-            .child(btn(
-                cx,
-                if self.automatic {
-                    "Automático activado"
-                } else {
-                    "Activar envío automático"
-                },
-                self.automatic,
-                |d, _| d.automatic ^= true,
-            ));
-        if let Some(out) = &self.output {
-            body = body
-                .child(caption("EN VIVO").text_color(tone(0x247556)))
-                .child(frame(out))
-                .child(out.title.clone())
-        }
+            });
         col()
             .w(width)
             .flex_none()
@@ -1096,13 +1518,33 @@ impl Desk {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Proyección"),
                     )
-                    .child(caption(if self.screen.is_some() {
+                    .child(caption(if self.cover == Some(false) {
+                        "● En negro"
+                    } else if self.cover == Some(true) {
+                        "● Inicio"
+                    } else if self.screen.is_some() {
                         "● En vivo"
                     } else {
                         "○ Sin salida"
                     })),
             )
             .child(body)
+            .when(!self.music || self.section != 0, |s| {
+                s.child(
+                    primary(btn(
+                        cx,
+                        if self.music {
+                            "Reproducir en pantalla"
+                        } else {
+                            "Mostrar en pantalla"
+                        },
+                        true,
+                        Self::project,
+                    ))
+                    .py_2(),
+                )
+                .child(btn(cx, "＋   Añadir al programa", false, |d, _| d.add()))
+            })
     }
     fn controls(&self, cx: &Context<Self>) -> Div {
         let mut bar = col()
@@ -1178,6 +1620,9 @@ impl Desk {
                         GOLD
                     },
                 )))
+                .when(self.updates.ready.is_some() && self.section != 6, |s| {
+                    s.child(btn(cx, "Actualización lista", true, |d, _| d.section = 6))
+                })
                 .child(btn(cx, "Anterior", false, |d, cx| d.navigate(-1, cx)))
                 .child(btn(cx, "Siguiente", false, |d, cx| d.navigate(1, cx)))
                 .child(btn(cx, "Bienvenida", self.cover == Some(true), |d, cx| {
@@ -1209,15 +1654,19 @@ impl Render for Desk {
             return self.editor_view(size, cx);
         }
         let wide = size.width >= px(1320.);
-        let compact = size.width < px(1160.) || size.height < px(730.);
+        let compact = size.width < px(1200.);
         let right = if wide {
-            (size.width * 0.19).clamp(px(300.), px(370.))
+            (size.width * 0.245).clamp(px(300.), px(370.))
         } else {
-            px(277.)
+            if size.width < px(1060.) {
+                px(258.)
+            } else {
+                px(292.)
+            }
         };
         let header = row()
             .flex_none()
-            .h(px(68.))
+            .h(px(76.))
             .px_5()
             .gap_3()
             .bg(tone(WHITE))
@@ -1227,20 +1676,22 @@ impl Render for Desk {
             .child(
                 col()
                     .gap_0()
-                    .w(px(if compact { 155. } else { 219. }))
+                    .w(px(211.))
                     .child(
                         div()
                             .text_xl()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("L U M E N"),
                     )
-                    .child(caption("Biblia e Himnario Adventista")),
+                    .child(caption("BIBLIA E HIMNARIO ADVENTISTA").text_size(px(10.))),
             )
             .child(
                 row()
                     .id("search")
                     .flex_1()
-                    .max_w(px(600.))
+                    .max_w(px(580.))
+                    .flex_basis(px(580.))
+                    .flex_shrink(1.)
                     .rounded_lg()
                     .h_10()
                     .px_3()
@@ -1249,6 +1700,7 @@ impl Render for Desk {
                     .border_color(tone(if self.query.is_empty() { LINE } else { BLUE }))
                     .cursor_text()
                     .on_click(cx.listener(|d, _, w, cx| {
+                        d.library_filter.blur();
                         d.focus.focus(w, cx);
                         d.section = 0;
                         cx.notify()
@@ -1264,7 +1716,7 @@ impl Render for Desk {
                             } else if self.music {
                                 "Buscar por número o título del himno…".into()
                             } else {
-                                "Juan 3:16–18 o una palabra…".into()
+                                "Ir a Juan 3:16 o buscar una palabra…".into()
                             }),
                     )
                     .when(self.query.is_empty(), |s| s.child(caption("Ctrl + L")))
@@ -1272,7 +1724,7 @@ impl Render for Desk {
                         s.child(btn(cx, "×", false, |d, _| d.choose(d.pick())))
                     }),
             )
-            .child(div().flex_1())
+            .child(div().flex_grow(1.).flex_basis(px(0.)))
             .child(
                 div()
                     .font_family("Georgia")
@@ -1286,12 +1738,12 @@ impl Render for Desk {
             .flex_1()
             .min_h_0()
             .child(self.nav(compact, cx));
-        if self.section == 0 && !self.music && wide {
-            center = center.child(self.books(cx))
+        if self.section == 0 && !self.music {
+            center = center.child(self.books(compact, cx))
         }
         center = center
             .child(match self.section {
-                0 => self.reading(wide, cx),
+                0 => self.reading(compact, cx),
                 5 => self.remote_panel(cx),
                 6 => self.settings(cx),8=>self.diagnostic_panel(cx),
  7=>col().flex_1().min_w_0().p_5().h_full().child(heading("Cómo proyectar")).child(col().id("help").flex_1().min_h_0().overflow_y_scroll()
@@ -1302,7 +1754,7 @@ impl Render for Desk {
 
                 _ => self.collection(cx),
             })
-            .child(self.monitor(right, cx));
+            .when(self.section==0 && self.music,|s|s.child(self.hymn_detail(cx))).child(self.monitor(right, cx));
         col()
             .size_full()
             .gap_0()
@@ -1315,5 +1767,27 @@ impl Render for Desk {
             .child(header)
             .child(center)
             .child(self.controls(cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LibraryFilter;
+    #[test]
+    fn library_search_respects_accents_and_testaments() {
+        let mut f = LibraryFilter {
+            query: "genesis".into(),
+            focused: true,
+            ..Default::default()
+        };
+        assert!(f.accepts(1));
+        assert!(!f.accepts(40));
+        f.testament = 2;
+        assert!(!f.accepts(1));
+        f.blur();
+        assert!(!f.focused);
+        assert_eq!((1..=66).filter(|&n| f.accepts(n)).count(), 27);
+        f.testament = 1;
+        assert_eq!((1..=66).filter(|&n| f.accepts(n)).count(), 39);
     }
 }

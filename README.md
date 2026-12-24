@@ -2,13 +2,19 @@
 
 Versión nativa para Windows x64 en Rust 1.100.1 y GPUI 0.3.0. Usa el Himnario Adventista de 2009, con 613 títulos. La interfaz y la proyección se dibujan con GPUI. El video se reproduce con LibVLC 3 sin conversión ni WebView.
 
-## Windows x64 · 1.0.0 RC1
+## Windows x64 · 1.0.1
 
 La edición del proyecto se inicia con Iniciar-LUMEN.cmd. El instalador MSI instala la aplicación para el usuario actual y añade los accesos LUMEN GPUI y Ensayo de proyección al menú Inicio. Antes de actualizar cierra la aplicación. Ejecuta el nuevo MSI para reemplazar los archivos del programa. Los perfiles de la copia de trabajo y de la edición instalada son independientes.
 
 El paquete incluye RV1909 y BLL. Para usar otras ediciones en la instalación, abre Ajustes → Biblioteca local → Importar carpeta y selecciona Biblias-para-importar. Se enlazan los JSON locales y se convierte XML Zefania, JSON Scrollmapper, USFM/SFM y ZIP USFM en el perfil local. Los libros USFM sueltos de un lote se consideran parte de la misma versión. Si falta el 479 se busca también la reparación junto a la carpeta del proyecto. Los videos y traducciones personales se mantienen fuera del instalador.
 
-En Himnario → Revisar colección puedes identificar videos ausentes y pistas instrumentales cortas. Vincular MKV cambia el archivo de la selección y conserva el original. Pegar título permite usar el texto que hayas copiado. En Ajustes puedes cambiar el tema y el tamaño de la consola sin alterar la proyección. Para comprobar las publicaciones abre Ajustes → Ver publicaciones. La actualización es manual.
+En Himnario → Revisar colección puedes identificar videos ausentes y pistas instrumentales cortas. Vincular MKV cambia el archivo de la selección y conserva el original. Pegar título permite usar el texto que hayas copiado. En Ajustes puedes cambiar el tema y el tamaño de la consola sin alterar la proyección. En **Ajustes → Actualizaciones** puedes desactivar las descargas automáticas o pulsar **Buscar y descargar**.
+
+## Actualizaciones desde GitHub
+
+LUMEN consulta la última publicación estable de `elorenzog/lumen` al iniciar y cada seis horas. Si hay una versión GPUI más reciente, descarga el MSI x64 mediante curl de Windows y verifica su tamaño y SHA-256 antes de mostrar **Actualización lista**. Los ensayos no inician descargas automáticas. Cuando termine el culto, pulsa **Mostrar instalador**, cierra LUMEN y ejecuta el MSI. Las versiones anteriores a 1.0.1 requieren una primera actualización manual.
+
+Publica las versiones estables con la etiqueta `gpui-vX.Y.Z` y el archivo `LUMEN-X.Y.Z-x64.msi`. Usa `scripts/build-gpui-installer.ps1` para generar el instalador y su suma SHA-256.
 
 ## Preparar el culto
 
@@ -16,7 +22,7 @@ En Himnario → Revisar colección puedes identificar videos ausentes y pistas i
 2. En **Biblia**, escribe una referencia como `Juan 3:16`, una palabra o un número de versículo del capítulo actual. Intro selecciona la primera coincidencia. Cambia la versión en la barra lateral. Puedes ampliar el pasaje hasta seis versículos del mismo capítulo.
 3. En **Himnario Adventista**, escribe el número o el título. **Elegir carpeta** busca archivos MKV en la carpeta y sus subcarpetas. Usa nombres como `001 Cantad alegres al Señor.mkv`. En la colección local, la primera pista es cantada y la segunda instrumental.
 4. **Añadir al programa** agrega la selección. **Guardar** reemplaza el programa local de esta versión y **Recuperar** vuelve a cargarlo. Espera a que se carguen las traducciones que empleaste.
-5. Elige la pantalla antes de proyectar. Con una pantalla se abre una ventana de prueba. Con varias, la salida ocupa la pantalla seleccionada. Intro sin búsqueda, doble clic o **Proyectar** envían la selección. El modo automático envía cada selección de la lista. Esc limpia la búsqueda o detiene la proyección.
+5. Elige la pantalla antes de proyectar. La salida ocupa toda la pantalla designada, incluso cuando solo hay un monitor. Si la proyección tiene el foco, pulsa Esc o F8 para cerrarla o la barra espaciadora para pausar y reanudar el video. Para ensayar en una ventana usa **Simular-pantalla.cmd**. Intro sin búsqueda, doble clic o **Proyectar** envían la selección. El modo automático envía cada selección de la lista. Esc limpia la búsqueda o detiene la proyección.
 
 ## Ensayo con una sola pantalla
 
@@ -27,7 +33,7 @@ Abre **Simular-pantalla.cmd** o ejecuta **LUMEN-GPUI.exe --simulate**. La consol
 - **Comparar** abre una traducción paralela. La proyección usa la principal. Pulsa Mayús y haz clic en el último versículo para ampliar el pasaje. **Importar Biblia** vincula uno o más archivos JSON. Conserva los originales en su ubicación.
 - **Ajustes** permite cambiar el fondo, cargar una imagen local, ajustar la fuente y ocultar la referencia. F5 envía la selección. F6 muestra la bienvenida y F7 deja la pantalla en negro. Repite la tecla para recuperar la salida anterior. F8 cierra la proyección.
 - **Ctrl + D** marca o desmarca un favorito. El historial conserva las últimas 50 selecciones distintas. **Ctrl + Intro** añade la selección al programa. Usa las flechas del programa para ordenar sus elementos antes de guardar.
-- En **Remoto**, activa el mando y abre la dirección mostrada desde un teléfono conectado a la misma red de confianza. Introduce el PIN. La conexión es HTTP local sin cifrar. Al desconectar se invalida el PIN. La red debe permitir conexiones entre los dispositivos.
+- En **Remoto**, pulsa **Activar y mostrar código QR**. Con el teléfono en el mismo Wi-Fi privado, escanea el código o abre la dirección mostrada. Introduce el PIN de ocho dígitos. En **Biblia** elige una traducción, busca palabras o prepara hasta seis versículos consecutivos con **Ver pasaje**. Solo **Proyectar pasaje** cambia la pantalla desde esa vista previa. En **Himnario** busca por título o número y selecciona la pista. En **Programa** puedes proyectar la lista preparada en la PC. Para mover la reproducción, pulsa **Cambiar posición** y confirma con **Ir a esta posición**. La conexión es HTTP local sin cifrar. Al desconectar se invalida el PIN. La red debe permitir conexiones entre los dispositivos.
 - Si Windows impide crear el perfil local, LUMEN utiliza la carpeta privada de trabajo `.lumen-local` junto al ejecutable. Si existe, la reutiliza en el siguiente inicio.
 
 ## Diseño de versículos

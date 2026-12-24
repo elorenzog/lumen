@@ -32,10 +32,12 @@ function tree(prefix){
  for(const dir of dirs)body+='<Directory Id="D'+id(prefix+dir)+'" Name="'+xml(dir)+'">'+tree(prefix+dir+'/')+'</Directory>\n'
  return body
 }
+const version=fs.readFileSync('crates/app/Cargo.toml','utf8').match(/^version = "(\d+\.\d+\.\d+)"$/m)?.[1]
+if(!version)throw Error('Se requiere una versión estable para el MSI')
 const content=tree('')
 fs.writeFileSync('target/lumen.wxs',`<?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-<Product Id="*" Name="LUMEN GPUI" Version="1.0.0" Manufacturer="LUMEN" Language="3082" UpgradeCode="4BC66E50-117F-4B50-B380-CDAEA3398CB7">
+<Product Id="*" Name="LUMEN GPUI" Version="${version}" Manufacturer="LUMEN" Language="3082" UpgradeCode="4BC66E50-117F-4B50-B380-CDAEA3398CB7">
 <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"/>
 <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Ya hay una versión más reciente de LUMEN."/>
 <MediaTemplate EmbedCab="yes" CompressionLevel="medium"/>

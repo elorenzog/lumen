@@ -25,6 +25,7 @@ impl Entry {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
+    pub manual_updates: bool,
     pub favorites: Vec<Entry>,
     pub history: Vec<Entry>,
     pub imports: Vec<PathBuf>,

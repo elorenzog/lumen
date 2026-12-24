@@ -12,12 +12,21 @@ mod backdrop;
 mod library;
 mod projection;
 mod remote;
+mod remote_api;
 mod ui;
+mod updates;
 use library::*;
 use projection::*;
 const PAGE: usize = 14;
 static SIMULATION: std::sync::LazyLock<bool> =
     std::sync::LazyLock::new(|| std::env::args().any(|a| a == "--simulate"));
+fn output_bounds(area: Bounds<Pixels>, simulation: bool) -> WindowBounds {
+    if simulation {
+        WindowBounds::Windowed(rehearsal_windows(area).1)
+    } else {
+        WindowBounds::Fullscreen(area)
+    }
+}
 fn rehearsal_windows(area: Bounds<Pixels>) -> (Bounds<Pixels>, Bounds<Pixels>) {
     let w = f32::from(area.size.width);
     let h = f32::from(area.size.height);
@@ -43,6 +52,22 @@ fn rehearsal_windows(area: Bounds<Pixels>) -> (Bounds<Pixels>, Bounds<Pixels>) {
 #[cfg(test)]
 mod rehearsal_tests {
     use super::{Bounds, point, px, rehearsal_windows, size};
+    #[test]
+    fn projection_uses_entire_designated_display() {
+        for (x, y, width, height) in [
+            (0., 0., 1920., 1080.),
+            (-1280., -120., 1280., 1024.),
+            (1920., 0., 2560., 1440.),
+        ] {
+            let area = Bounds::new(point(px(x), px(y)), size(px(width), px(height)));
+            assert!(
+                matches!(super::output_bounds(area,false),super::WindowBounds::Fullscreen(bounds) if bounds==area)
+            );
+            assert!(
+                matches!(super::output_bounds(area,true),super::WindowBounds::Windowed(bounds) if bounds==rehearsal_windows(area).1)
+            );
+        }
+    }
     #[test]
     fn separate_on_full_hd() {
         let area = Bounds::new(point(px(0.), px(0.)), size(px(1920.), px(1080.)));
@@ -170,8 +195,10 @@ struct Desk {
     streams: backdrop::Streams,
     remote: Option<remote::Remote>,
     prefs: Preferences,
+    updates: updates::Updates,
     section: usize,
     selector: u8,
+    library_filter: ui::LibraryFilter,
     compare: Option<usize>,
     cover: Option<bool>,
     held: Option<(Pick, i64, i32, bool)>,
@@ -195,7 +222,7 @@ struct Desk {
     hits: Vec<usize>,
     page: usize,
     generation: u64,
-    screen: Option<WindowHandle<Slide>>,
+    screen: Option<WindowHandle<Projection>>,
     display: usize,
     active_display: Option<DisplayId>,
     live: Option<Pick>,
@@ -260,8 +287,10 @@ impl Desk {
             editor: None,
             streams: Default::default(),
             prefs,
+            updates: Default::default(),
             section: 0,
             selector: 0,
+            library_filter: Default::default(),
             compare: None,
             cover: None,
             held: None,
@@ -315,6 +344,7 @@ impl Desk {
             cx.notify()
         }
         self.remote_tick(cx);
+        self.update_tick(cx);
         if self
             .screen
             .is_some_and(|s| !cx.windows().iter().any(|w| w.window_id() == s.window_id()))
@@ -407,6 +437,19 @@ impl Desk {
                         self.send(Control::Volume(self.volume));
                     }
                     if self.smoke && t > 1000 && self.track == 1 && a == 1 {
+                        if let Some(screen) = self.screen {
+                            let expected = self.active_display;
+                            let _ = screen.update(cx, |_, w, cx| {
+                                let actual = w.display(cx);
+                                eprintln!(
+                                    "SALIDA fullscreen={} destino={} viewport={:?} monitor={:?}",
+                                    w.is_fullscreen(),
+                                    actual.as_ref().map(|d| d.id()) == expected,
+                                    w.viewport_size(),
+                                    actual.map(|d| d.bounds().size)
+                                );
+                            });
+                        }
                         eprintln!("VIDEO {t}/{l} TRACK 1");
                         self.change_track(2)
                     }
@@ -529,7 +572,7 @@ impl Desk {
         if self.player.is_none() && video.is_none() {
             if let Some(s) = self.screen {
                 if s.update(cx, |v, _, cx| {
-                    *v = slide.clone();
+                    v.slide = slide.clone();
                     cx.notify()
                 })
                 .is_ok()
@@ -561,13 +604,8 @@ impl Desk {
             return;
         };
         let active_id = display.id();
-        let bounds = if *SIMULATION {
-            WindowBounds::Windowed(rehearsal_windows(display.bounds()).1)
-        } else if displays.len() > 1 && !self.smoke {
-            WindowBounds::Fullscreen(display.bounds())
-        } else {
-            WindowBounds::Windowed(Bounds::centered(None, size(px(760.), px(428.)), cx))
-        };
+        let bounds = output_bounds(display.bounds(), *SIMULATION);
+        let desk = cx.weak_entity();
         let preview = slide.clone();
         let view = if video.is_some() {
             Slide::default()
@@ -592,7 +630,17 @@ impl Desk {
                 }),
                 ..Default::default()
             },
-            move |_, cx| cx.new(|_| view),
+            move |w, cx| {
+                cx.new(|cx| {
+                    let focus = cx.focus_handle();
+                    focus.focus(w, cx);
+                    Projection {
+                        slide: view,
+                        focus,
+                        desk,
+                    }
+                })
+            },
         );
         let generation = self.generation;
         self.status = "Abriendo pantalla…".into();
@@ -613,6 +661,13 @@ impl Desk {
                         desk.status = e.to_string()
                     }
                     Ok(s) => {
+                        if cx.displays().get(desk.display).map(|d| d.id()) != Some(active_id) {
+                            let _ = s.update(cx, |_, w, _| w.remove_window());
+                            desk.stop(cx);
+                            desk.status =
+                                "La pantalla cambió. Vuelve a seleccionar la salida.".into();
+                            return;
+                        }
                         desk.active_display = Some(active_id);
                         desk.screen = Some(s);
                         desk.live = next;
@@ -682,6 +737,7 @@ impl Desk {
     }
     fn choose(&mut self, p: Pick) {
         self.selector = 0;
+        self.library_filter.blur();
         self.music = matches!(p, Pick::Song(_));
         match p {
             Pick::Song(i) => {

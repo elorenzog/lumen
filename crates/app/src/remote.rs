@@ -8,7 +8,40 @@ use std::{
     },
     time::Instant,
 };
+
+use remote_api::Request;
+struct Call {
+    request: Request,
+    reply: mpsc::SyncSender<serde_json::Value>,
+    sent: Instant,
+}
+
+fn pairing_image(address: &str) -> Arc<RenderImage> {
+    let code =
+        qrcodegen::QrCode::encode_text(&format!("http://{address}"), qrcodegen::QrCodeEcc::Medium)
+            .expect("IPv4 URL fits a QR");
+    let size = (code.size() as u32 + 8) * 6;
+    let pixels = image::RgbaImage::from_fn(size, size, |x, y| {
+        let c = if code.get_module((x / 6) as i32 - 4, (y / 6) as i32 - 4) {
+            0
+        } else {
+            255
+        };
+        image::Rgba([c, c, c, 255])
+    });
+    Arc::new(RenderImage::new(vec![image::Frame::new(pixels)]))
+}
+
+fn phone() -> String {
+    include_str!("phone.html")
+        .replace("/*tokens*/", include_str!("../../../src/tokens.css"))
+        .replace("/*remote*/", include_str!("../../../src/remote/remote.css"))
+        .replace("/*client*/", include_str!("phone.js"))
+}
 pub struct Remote {
+    pub qr: Arc<RenderImage>,
+    calls: Receiver<Call>,
+    last_seen: Option<Instant>,
     pub address: String,
     pub pin: String,
     rx: Receiver<String>,
@@ -35,6 +68,40 @@ impl Remote {
                 r.starts_with("HTTP/1.1 2").then_some(r)
             };
             std::thread::sleep(Duration::from_secs(4));
+            let json = |cmd: &str| -> Option<serde_json::Value> {
+                let raw = request(cmd)?;
+                serde_json::from_str(raw.split_once("\r\n\r\n")?.1).ok()
+            };
+            let passed = (|| -> Option<bool> {
+                let before = json(r#"{"action":"snapshot"}"#)?;
+                let catalog = json(r#"{"action":"catalog"}"#)?;
+                let search = json(r#"{"action":"search","bible":0,"query":"Juan 3:16"}"#)?;
+                let preview = json(
+                    r#"{"action":"passage","bible":0,"book":43,"chapter":3,"first":16,"last":18,"show":false}"#,
+                )?;
+                let after = json(r#"{"action":"snapshot"}"#)?;
+                let invalid = json(
+                    r#"{"action":"passage","bible":0,"book":43,"chapter":3,"first":16,"last":22,"show":true}"#,
+                )?;
+                let live = json(
+                    r#"{"action":"passage","bible":0,"book":43,"chapter":3,"first":16,"last":18,"show":true}"#,
+                )?;
+                Some(
+                    catalog["songs"].as_array()?.len() == 613
+                        && catalog["books"].as_array()?.len() == 66
+                        && search["results"][0]["title"] == "Juan 3:16"
+                        && preview["title"].as_str()?.contains("16–18")
+                        && before["title"] == after["title"]
+                        && invalid["error"].is_string()
+                        && live["title"].as_str()?.contains("16–18"),
+                )
+            })();
+            if passed != Some(true) {
+                eprintln!("ENSAYO ERROR mando móvil");
+                return;
+            }
+            eprintln!("ENSAYO OK mando móvil");
+
             for i in 0..180 {
                 let (cmd, expect) = match i % 6 {
                     0 => ("ref=43.3.16", "Juan 3:16"),
@@ -71,6 +138,10 @@ impl Remote {
         Ok(remote)
     }
 
+    pub fn connected(&self) -> bool {
+        self.last_seen
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(5))
+    }
     pub fn start() -> io::Result<Self> {
         let socket = UdpSocket::bind("0.0.0.0:0")?;
         socket.connect("192.0.2.1:80")?;
@@ -88,7 +159,11 @@ impl Remote {
         let address = listener.local_addr()?.to_string();
         let pin = rand::random_range(10000000..100000000).to_string();
         let (tx, rx) = mpsc::sync_channel(12);
+        let (requests, calls) = mpsc::sync_channel(4);
         let remote = Self {
+            qr: pairing_image(&address),
+            calls,
+            last_seen: None,
             address: address.clone(),
             pin: pin.clone(),
             rx,
@@ -110,13 +185,22 @@ impl Remote {
  if since.elapsed()>Duration::from_secs(60){attempts=0;since=Instant::now()}
  let mut body=String::new();
  let (code,mime)=if header("host")!=address{(403,"text/plain")}
- else if method=="GET / HTTP/1.1"{body=include_str!("phone.html").to_owned();(200,"text/html")}
+ else if method=="GET / HTTP/1.1"{body=phone();(200,"text/html")}
  else if method!="POST /api HTTP/1.1"{(404,"text/plain")}
  else if attempts>=10{(429,"text/plain")}
  else if header("x-lumen-pin")!=pin{attempts+=1;(403,"text/plain")}
  else{
  let cmd=header("x-lumen-command");
  if cmd=="state"{body=state.lock().unwrap().clone();(200,"text/plain")}
+ else if cmd.starts_with('{'){
+   if let Ok(request)=serde_json::from_str::<Request>(cmd){
+      let (reply,response)=mpsc::sync_channel(1);
+      if requests.try_send(Call{request,reply,sent:Instant::now()}).is_ok()
+        && let Ok(data)=response.recv_timeout(Duration::from_secs(3)){
+          body=data.to_string();(200,"application/json")
+      }else{(503,"text/plain")}
+   }else{(400,"text/plain")}
+ }
  else if valid(cmd)&&tx.try_send(cmd.into()).is_ok(){(202,"text/plain")}else{(400,"text/plain")}
  };
  let _=write!(stream,"HTTP/1.1 {code} Response\r\nContent-Type: {mime}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n{body}",body.len());
@@ -173,7 +257,29 @@ fn read_headers(stream: &mut TcpStream) -> Option<String> {
 }
 impl Desk {
     pub fn remote_tick(&mut self, cx: &mut Context<Self>) {
-        let Some(remote) = &self.remote else { return };
+        let Some(remote) = &mut self.remote else {
+            return;
+        };
+        if let Ok(call) = remote.calls.try_recv() {
+            if call.sent.elapsed() < Duration::from_secs(2) {
+                let changed = !remote.connected();
+                remote.last_seen = Some(Instant::now());
+                let result = self.remote_request(call.request, cx);
+                let _ = call.reply.send(result);
+                if changed {
+                    cx.notify()
+                }
+            }
+            return;
+        }
+        if remote.last_seen.is_some() && !remote.connected() {
+            remote.last_seen = None;
+            cx.notify()
+        }
+
+        let Some(remote) = self.remote.as_ref() else {
+            return;
+        };
         let mut status = match self.cover {
             Some(true) => "Bienvenida".into(),
             Some(false) => "Pantalla en negro".into(),
@@ -270,5 +376,26 @@ mod tests {
         assert!(r.rx.try_recv().is_err());
         assert!(send(&r.pin, "song=479").starts_with("HTTP/1.1 202"));
         assert_eq!(r.rx.try_recv().unwrap(), "song=479")
+    }
+    #[::core::prelude::v1::test]
+    fn mobile_contract() {
+        let html = super::phone();
+        assert!(html.contains("Vincular teléfono") && html.contains("function filterSongs()"));
+        assert!(!html.contains("/*client*/") && !html.contains("1962"));
+        assert!(
+            serde_json::from_str::<super::Request>(
+                r#"{"action":"song","number":0,"track":-1,"path":"test"}"#
+            )
+            .is_err()
+        );
+        let r = Remote::bind(Ipv4Addr::LOCALHOST).unwrap();
+        let mut stream = TcpStream::connect(&r.address).unwrap();
+        write!(stream,"POST /api HTTP/1.1\r\nHost: {}\r\nX-Lumen-Pin: {}\r\nX-Lumen-Command: {{\"action\":\"search\",\"bible\":1,\"query\":\"G\\u00e9nesis\"}}\r\n\r\n",r.address,r.pin).unwrap();
+        let call = r.calls.recv_timeout(Duration::from_secs(3)).unwrap();
+        assert!(matches!(call.request,super::Request::Search{bible:1,query} if query=="Génesis"));
+        call.reply.send(serde_json::json!({"results":[]})).unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200") && response.ends_with(r#"{"results":[]}"#));
     }
 }

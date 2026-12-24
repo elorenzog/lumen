@@ -393,8 +393,34 @@ mod tests {
         assert!(serde_json::from_slice::<Look>(&serde_json::to_vec(&l).unwrap()).unwrap() == l);
     }
 }
-impl Render for Slide {
+pub(super) struct Projection {
+    pub slide: Slide,
+    pub focus: FocusHandle,
+    pub desk: WeakEntity<Desk>,
+}
+impl Render for Projection {
     fn render(&mut self, w: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let desk = self.desk.clone();
+        div()
+            .size_full()
+            .track_focus(&self.focus)
+            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                let _ = desk.update(cx, |d, cx| {
+                    match event.keystroke.key.as_str() {
+                        "escape" | "f8" => d.stop(cx),
+                        "space" => d.pause(),
+                        "f6" => d.curtain(true, cx),
+                        "f7" => d.curtain(false, cx),
+                        _ => return,
+                    }
+                    cx.notify()
+                });
+            })
+            .child(self.slide.surface(w))
+    }
+}
+impl Slide {
+    fn surface(&self, w: &Window) -> Div {
         let s = w.viewport_size();
         if *SIMULATION {
             let width = s.width.min(s.height * (16. / 9.));

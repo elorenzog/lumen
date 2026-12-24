@@ -212,7 +212,7 @@ impl Desk {
                     {
                         out.motion = Some(frame.clone());
                         let _ = screen.update(cx, |v, _, cx| {
-                            v.motion = Some(frame);
+                            v.slide.motion = Some(frame);
                             cx.notify()
                         });
                     }
