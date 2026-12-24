@@ -81,9 +81,7 @@ impl Core {
     }
     pub(super) fn revoke(&self, slide: &Slide) {
         match slide {
-            Slide::Hymn { media_url, .. }
-                if media_url == native_projection::NATIVE_MEDIA_URL =>
-            {
+            Slide::Hymn { media_url, .. } if media_url == native_projection::NATIVE_MEDIA_URL => {
                 // Dropping the session stops the native helper.
                 let _ = self.native_projection.lock().take();
             }
@@ -177,9 +175,7 @@ impl Core {
                     Ok(native_projection::End::Failed) => {
                         // The native route failed at runtime: fall back to the
                         // prepared MP4 for the same track.
-                        if let Err(error) =
-                            core.play_prepared(ended_track, track, None).await
-                        {
+                        if let Err(error) = core.play_prepared(ended_track, track, None).await {
                             core.status(&error.message);
                         }
                     }

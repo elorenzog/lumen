@@ -140,7 +140,8 @@ impl Core {
                 let result = self
                     .app
                     .emit_to("main", "lumen:snapshot", &snapshot)
-                    .and_then(|()| self.app.emit_to("projection", "lumen:snapshot", &snapshot));                if let Err(error) = result {
+                    .and_then(|()| self.app.emit_to("projection", "lumen:snapshot", &snapshot));
+                if let Err(error) = result {
                     eprintln!("lumen.snapshot.emit: {error}");
                 }
             }

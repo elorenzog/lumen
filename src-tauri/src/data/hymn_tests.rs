@@ -46,9 +46,14 @@ fn numbering_attaches_both_editions_when_media_titles_match_public_catalog() {
         .entries
         .iter()
         .filter(|entry| {
-            entry
-                .number1962
-                .is_some_and(|old| catalog.entries.iter().filter(|other| other.number1962 == Some(old)).count() > 1)
+            entry.number1962.is_some_and(|old| {
+                catalog
+                    .entries
+                    .iter()
+                    .filter(|other| other.number1962 == Some(old))
+                    .count()
+                    > 1
+            })
         })
         .map(|entry| entry.number2009)
         .collect();
@@ -100,7 +105,11 @@ fn bundled_index_lists_both_editions_before_any_import() {
     // Given the bundled hymnal index and no imported media at all.
     let folder = tempfile::tempdir().expect("directory");
     let file = folder.path().join("index.json");
-    fs::write(&file, include_bytes!("../../../resources/hymn-numbering.json")).expect("write");
+    fs::write(
+        &file,
+        include_bytes!("../../../resources/hymn-numbering.json"),
+    )
+    .expect("write");
     // When loading the index.
     let entries = hymns::read_index(&file).expect("index");
     // Then every title of both editions is browsable, ordered by its new number.
@@ -118,9 +127,11 @@ fn bundled_index_lists_both_editions_before_any_import() {
     assert!(value.get("number2009").is_some());
     assert!(value.get("number1962").is_some());
     // A missing index is not an error: the app simply has none.
-    assert!(hymns::read_index(&folder.path().join("absent.json"))
-        .expect("missing")
-        .is_empty());
+    assert!(
+        hymns::read_index(&folder.path().join("absent.json"))
+            .expect("missing")
+            .is_empty()
+    );
 }
 
 #[test]

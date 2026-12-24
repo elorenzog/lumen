@@ -103,7 +103,8 @@ async fn first_audio_track_plays_the_original_file_without_remuxing() {
     assert!(
         info.streams
             .iter()
-            .any(|stream| stream.codec_type == "video" && stream.codec_name.as_deref() == Some("h264"))
+            .any(|stream| stream.codec_type == "video"
+                && stream.codec_name.as_deref() == Some("h264"))
     );
 }
 
@@ -135,7 +136,8 @@ async fn a_later_audio_track_still_uses_the_prepared_mp4() {
     assert!(
         info.streams
             .iter()
-            .any(|stream| stream.codec_type == "video" && stream.codec_name.as_deref() == Some("h264"))
+            .any(|stream| stream.codec_type == "video"
+                && stream.codec_name.as_deref() == Some("h264"))
     );
 }
 

@@ -1,6 +1,5 @@
 pub use crate::data::models::{
-    BibleInfo, History, Hymn, HymnMetadata, ProgramItem, Saved, Settings,
-    Verse,
+    BibleInfo, History, Hymn, HymnMetadata, ProgramItem, Saved, Settings, Verse,
 };
 use crate::remote::RemoteInfo;
 use crate::updates::UpdateInfo;
