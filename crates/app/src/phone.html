@@ -1,0 +1,28 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LUMEN · Mando</title>
+<style>body{background:#f6f5f1;color:#262c32;margin:24px auto;padding:0 16px;max-width:480px;font:16px system-ui}h1{font-size:19px;letter-spacing:5px}p{padding:18px;background:#142640;color:white;border-radius:12px;white-space:pre-line;line-height:1.7}main,div{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px}button,input{font:inherit;min-width:0;border-radius:10px;border:1px solid #deddd7;padding:14px 6px;background:white;color:inherit;text-align:center}button:active,.go{background:#315cba;color:white}#stop{color:#af3131}small{color:#697079}</style>
+<h1>LUMEN</h1><div><input id="pin" aria-label="PIN de sesión" placeholder="PIN de sesión" type="password" inputmode="numeric" maxlength="8"><button class="go" data-c="state">Conectar</button></div>
+<p id="info" role="status">Introduce el PIN de la consola.</p>
+<div><select style="font:inherit;border:1px solid #ddd;border-radius:10px" aria-label="Libro" id="book"></select><input id="verse" placeholder="Capítulo:versículo" aria-label="Referencia" value="3:16"><button class="go" data-c="ref" style="grid-column:1/3">Proyectar versículo</button></div><main><button data-c="prev">Anterior</button><button data-c="next">Siguiente</button><button class="go" data-c="project">Proyectar</button><button data-c="pause">Pausa / Seguir</button><button data-c="base">Bienvenida</button><button data-c="black">Negro</button><button data-c="voice">Cantado</button><button data-c="music">Instrumental</button><button data-c="back">−10 s</button><button data-c="forward">+10 s</button><button data-c="down">Volumen −</button><button data-c="up">Volumen +</button></main>
+<div><input id="num" aria-label="Número" placeholder="Número" inputmode="numeric" type="number" min="1"><button id="stop" data-c="stop">Detener</button><button data-c="song=">Enviar himno</button><button data-c="queue=">Enviar del programa</button></div>
+<small>Pulsa Bienvenida o Negro otra vez para restaurar la salida.</small>
+<script>
+const pin=document.querySelector('#pin'),info=document.querySelector('#info'),num=document.querySelector('#num')
+let linked=false
+const book=document.querySelector('#book'),verse=document.querySelector('#verse')
+'Génesis|Éxodo|Levítico|Números|Deuteronomio|Josué|Jueces|Rut|1 Samuel|2 Samuel|1 Reyes|2 Reyes|1 Crónicas|2 Crónicas|Esdras|Nehemías|Ester|Job|Salmos|Proverbios|Eclesiastés|Cantares|Isaías|Jeremías|Lamentaciones|Ezequiel|Daniel|Oseas|Joel|Amós|Abdías|Jonás|Miqueas|Nahúm|Habacuc|Sofonías|Hageo|Zacarías|Malaquías|Mateo|Marcos|Lucas|Juan|Hechos|Romanos|1 Corintios|2 Corintios|Gálatas|Efesios|Filipenses|Colosenses|1 Tesalonicenses|2 Tesalonicenses|1 Timoteo|2 Timoteo|Tito|Filemón|Hebreos|Santiago|1 Pedro|2 Pedro|1 Juan|2 Juan|3 Juan|Judas|Apocalipsis'.split('|').forEach((b,i)=>book.add(new Option(b,i+1)))
+book.value='43'
+async function send(cmd){
+if(cmd==='ref'){if(!/^[1-9]\d*:[1-9]\d*$/.test(verse.value)){info.textContent='Ejemplo 3:16';return}cmd='ref='+book.value+'.'+verse.value.replace(':','.')}
+if(cmd.endsWith('=')){if(!/^[1-9][0-9]*$/.test(num.value)){info.textContent='Escribe un número válido.';return}cmd+=num.value}
+try{
+const r=await fetch('/api',{method:'POST',headers:{'X-Lumen-Pin':pin.value,'X-Lumen-Command':cmd},signal:AbortSignal.timeout(4500)})
+if(!r.ok)throw Error(r.status===429?'Espera un minuto para volver a conectar.':r.status===403?'Verifica el PIN.':'Petición rechazada.')
+linked=true
+if(cmd==='state')info.textContent=await r.text()
+else setTimeout(()=>send('state'),400)
+}catch(e){linked=false;info.textContent=e.message}
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>send(b.dataset.c))
+pin.oninput=()=>linked=false
+setInterval(()=>{if(linked)send('state')},2500)
+</script></html>
