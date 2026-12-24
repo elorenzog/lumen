@@ -159,3 +159,22 @@ fn corrupt_library_remains_byte_identical_when_store_refuses_to_open() {
     assert!(result.is_err());
     assert_eq!(std::fs::read(file).expect("read"), b"{invalid");
 }
+
+#[test]
+fn bible_background_rejects_a_placement_outside_the_screen() {
+    use super::{models::Settings, validation};
+    // Given the default Bible background, which is placed apart from the base screen.
+    let mut settings = Settings::default();
+    validation::settings(&settings).expect("defaults");
+    // When a part is pushed outside the screen.
+    settings.appearance.scripture.text.x = 101;
+    // Then the settings are refused before they can reach the projector.
+    assert!(validation::settings(&settings).is_err());
+    // And an in-range placement is accepted again.
+    settings.appearance.scripture.text.x = 100;
+    validation::settings(&settings).expect("in range");
+    settings.appearance.scripture.reference_font_size = 65;
+    assert!(validation::settings(&settings).is_err());
+    settings.appearance.scripture.reference_font_size = 28;
+    validation::settings(&settings).expect("citation size in range");
+}

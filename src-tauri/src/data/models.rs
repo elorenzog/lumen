@@ -1,4 +1,5 @@
 pub use super::appearance::{Appearance, BackgroundAsset, Settings};
+pub use crate::models::HymnIndexEntry;
 use crate::models::Slide;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -123,11 +124,6 @@ pub struct History {
     pub projected_at: f64,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
-}
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct OldHymnCatalogEntry {
-    pub number: u32,
-    pub title: String,
 }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Saved {

@@ -24,7 +24,7 @@ impl RemoteAdapter for CoreRemote {
             let store = core.store.lock();
             Ok(remote_content::library(
                 &store.saved.hymns,
-                &store.old_hymn_catalog,
+                &store.hymn_index,
             ))
         })
     }

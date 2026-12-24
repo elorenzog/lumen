@@ -48,6 +48,31 @@ async fn real_http_ranges_head_and_revocation_preserve_media_capabilities()
 }
 
 #[tokio::test]
+async fn matroska_files_are_served_with_the_matroska_media_type()
+-> Result<(), Box<dyn std::error::Error>> {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("fixture.mkv");
+    tokio::fs::write(&file, b"0123456789").await?;
+    let server = MediaServer::new();
+    server.start().await?;
+    let _shutdown = scopeguard::guard(server.clone(), |server| server.shutdown());
+    let url = server.register(&file)?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()?;
+    let response = client.get(&url).send().await?;
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.headers()["Content-Type"], "video/x-matroska");
+    assert_eq!(response.headers()["Accept-Ranges"], "bytes");
+    assert_eq!(response.text().await?, "0123456789");
+    let range = client.get(&url).header("Range", "bytes=2-4").send().await?;
+    assert_eq!(range.status(), 206);
+    assert_eq!(range.headers()["Content-Type"], "video/x-matroska");
+    assert_eq!(range.text().await?, "234");
+    Ok(())
+}
+
+#[tokio::test]
 async fn active_body_fails_and_releases_file_after_its_capability_is_cancelled()
 -> Result<(), Box<dyn std::error::Error>> {
     let directory = tempfile::tempdir()?;

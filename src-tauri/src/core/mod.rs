@@ -1,5 +1,6 @@
 mod actions;
 mod imports;
+mod native_projection;
 mod playback;
 mod projection;
 mod remote_adapter;
@@ -31,6 +32,8 @@ pub struct Core {
     pub store: Mutex<Store>,
     pub media: MediaService,
     pub updates: UpdateService,
+    /// The directory with the bundled tools, where the LibVLC helper lives.
+    pub tools: std::path::PathBuf,
     remote: Mutex<Option<Arc<RemoteService>>>,
     output: Mutex<Output>,
     playback: Mutex<Playback>,
@@ -39,6 +42,7 @@ pub struct Core {
     importing_bibles: Mutex<bool>,
     opening: tokio::sync::Mutex<()>,
     remote_generation: Mutex<u64>,
+    native_projection: Mutex<Option<(u64, native_projection::Session)>>,
 }
 #[derive(Default)]
 struct ImportState {
@@ -56,12 +60,14 @@ impl Core {
         store: Store,
         media: MediaService,
         updates: UpdateService,
+        tools: std::path::PathBuf,
     ) -> Arc<Self> {
         Arc::new(Self {
             app,
             store: Mutex::new(store),
             media,
             updates,
+            tools,
             remote: Mutex::new(None),
             output: Mutex::new(Output::default()),
             playback: Mutex::new(Playback::default()),
@@ -70,6 +76,7 @@ impl Core {
             importing_bibles: Mutex::new(false),
             opening: tokio::sync::Mutex::new(()),
             remote_generation: Mutex::new(0),
+            native_projection: Mutex::new(None),
         })
     }
     pub fn attach_remote(self: &Arc<Self>, directory: std::path::PathBuf) {
@@ -83,11 +90,11 @@ impl Core {
         *self.remote.lock() = Some(Arc::new(RemoteService::new(directory, adapter, changed)));
     }
     pub fn snapshot(&self) -> Result<Snapshot> {
-        let (saved, old_hymn_catalog, bibles, directory) = {
+        let (saved, hymn_index, bibles, directory) = {
             let store = self.store.lock();
             (
                 store.saved.clone(),
-                store.old_hymn_catalog.clone(),
+                store.hymn_index.clone(),
                 store.infos()?,
                 store.directory.clone(),
             )
@@ -113,7 +120,7 @@ impl Core {
             saved,
             updates: self.updates.snapshot(),
             remote,
-            old_hymn_catalog,
+            hymn_index,
             output: self.output.lock().clone(),
             displays: crate::platform::displays(&self.app)?,
             bibles,
@@ -123,6 +130,13 @@ impl Core {
     pub fn broadcast(&self) {
         match self.snapshot() {
             Ok(snapshot) => {
+                // The native projection keeps its own playback state, so it is
+                // fed from the same snapshot as the webview.
+                if let Some((revision, session)) = self.native_projection.lock().as_ref()
+                    && *revision == snapshot.output.revision
+                {
+                    session.sync(&snapshot.output, snapshot.saved.settings.volume);
+                }
                 let result = self
                     .app
                     .emit_to("main", "lumen:snapshot", &snapshot)

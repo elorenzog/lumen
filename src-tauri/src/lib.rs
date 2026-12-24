@@ -44,7 +44,7 @@ pub fn run() {
             )?;
             tauri::async_runtime::block_on(media.start())?;
             let updates = UpdateService::new(handle.clone(), &paths.profile);
-            let core = Core::new(handle.clone(), store, media, updates);
+            let core = Core::new(handle.clone(), store, media, updates, paths.tools);
             core.attach_remote(paths.remote);
             app.manage(Arc::clone(&core));
             let main = platform::create_main(&handle, &paths.profile)?;
@@ -69,6 +69,21 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if let Some(core) = window
+                    .app_handle()
+                    .try_state::<Arc<Core>>()
+                    .filter(|_| window.label() == "projection")
+                {
+                    api.prevent_close();
+                    let core = Arc::clone(core.inner());
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(error) = core.close().await {
+                            core.status(&error.message);
+                        }
+                    });
+                }
+            }
             if let WindowEvent::Destroyed = event {
                 if let Some(core) = window.app_handle().try_state::<Arc<Core>>() {
                     match window.label() {

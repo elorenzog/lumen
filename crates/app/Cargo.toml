@@ -1,0 +1,19 @@
+[package]
+name = "lumen-app"
+version = "1.0.1"
+edition = "2024"
+
+[dependencies]
+lumen-core = { path = "../core" }
+lumen-video = { path = "../video" }
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+raw-window-handle = "0.6"
+serde = {version="1",features=["derive"]}
+serde_json = "1"
+
+rand = "0.9"
+image = {version="0.25", default-features=false, features=["png","jpeg","webp"]}
+qrcodegen = "1.8.0"
+sha2 = "0.11"
+semver = "1"

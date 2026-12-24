@@ -1,6 +1,6 @@
 use super::{
     domain::normalize,
-    models::{Hymn, OldHymnCatalogEntry},
+    models::{Hymn, HymnIndexEntry},
 };
 use crate::error::{Error, Result};
 use serde::Deserialize;
@@ -15,6 +15,8 @@ pub struct NumberingEntry {
     pub number2009: u32,
     pub number1962: Option<u32>,
     pub titles: Vec<String>,
+    #[serde(default)]
+    pub titles1962: Vec<String>,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct NumberingCatalog {
@@ -60,42 +62,41 @@ pub fn read_numbering(path: &Path) -> Result<Option<NumberingCatalog>> {
     }
     Ok(Some(catalog))
 }
-pub fn read_old_catalog(path: &Path) -> Result<Vec<OldHymnCatalogEntry>> {
-    #[derive(Deserialize)]
-    struct Catalog {
-        version: u32,
-        edition: String,
-        source: String,
-        entries: Vec<OldHymnCatalogEntry>,
-    }
+/// Reads the bundled hymnal index, so the app can show the new and old
+/// Adventist hymnal contents before any file is imported.
+pub fn read_index(path: &Path) -> Result<Vec<HymnIndexEntry>> {
     let raw = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error.into()),
     };
-    let mut catalog: Catalog = serde_json::from_slice(&raw)?;
-    let numbers: BTreeSet<_> = catalog.entries.iter().map(|entry| entry.number).collect();
-    if catalog.version != 1
-        || catalog.edition != "1962"
-        || reqwest::Url::parse(&catalog.source).is_err()
-        || catalog.entries.len() != 527
-        || numbers != (1..=527).collect()
-        || catalog
-            .entries
-            .iter()
-            .any(|entry| entry.title.trim().is_empty() || entry.title.encode_utf16().count() > 500)
-    {
+    let catalog: NumberingCatalog = serde_json::from_slice(&raw)?;
+    if catalog.version != 1 || catalog.source.is_empty() || catalog.entries.is_empty() {
         return Err(Error::new(
             "hymn-catalog",
-            "El catálogo antiguo debe contener cada número del 1 al 527 exactamente una vez.",
+            "El índice del himnario no es válido.",
         ));
     }
-    for entry in &mut catalog.entries {
-        entry.title = entry.title.trim().into();
+    let mut entries = Vec::with_capacity(catalog.entries.len());
+    for entry in catalog.entries {
+        if entry.id == 0 || entry.number2009 == 0 || entry.titles.is_empty() {
+            return Err(Error::new(
+                "hymn-catalog",
+                "El índice del himnario contiene una entrada inválida.",
+            ));
+        }
+        entries.push(HymnIndexEntry {
+            id: entry.id.to_string(),
+            number2009: entry.number2009,
+            number1962: entry.number1962,
+            titles: entry.titles,
+            titles1962: entry.titles1962,
+        });
     }
-    catalog.entries.sort_by_key(|entry| entry.number);
-    Ok(catalog.entries)
+    entries.sort_by_key(|entry| entry.number2009);
+    Ok(entries)
 }
+
 fn title_key(title: &str) -> String {
     normalize(title)
         .split(|c: char| !c.is_alphanumeric())
@@ -126,16 +127,23 @@ pub fn annotate(hymns: &[Hymn], catalog: &NumberingCatalog) -> Vec<Hymn> {
             {
                 return result;
             }
+            // The bundled new hymnal is the only source of truth. The edition
+            // and number identify one catalog entry; the title is consulted
+            // only when that number appears in more than one entry.
             let candidates = if metadata.edition == "1962" {
                 by_old.get(&hymn.number).cloned().unwrap_or_default()
             } else {
                 by_new.get(&hymn.number).copied().into_iter().collect()
             };
-            let key = title_key(&hymn.title);
-            let matches: Vec<_> = candidates
-                .into_iter()
-                .filter(|entry| entry.titles.iter().any(|title| title_key(title) == key))
-                .collect();
+            let matches: Vec<_> = if candidates.len() == 1 {
+                candidates
+            } else {
+                let key = title_key(&hymn.title);
+                candidates
+                    .into_iter()
+                    .filter(|entry| entry.titles.iter().any(|title| title_key(title) == key))
+                    .collect()
+            };
             if let [entry] = matches.as_slice() {
                 if metadata.edition == "unknown" {
                     result.metadata.edition = "2009".into();

@@ -110,6 +110,25 @@ pub fn appearance(value: &Appearance) -> Result<()> {
     {
         return Err(invalid());
     }
+    scripture(&value.scripture)?;
+    Ok(())
+}
+
+/// The Bible background is configured apart from the base screen, so its
+/// placement is validated on its own.
+fn scripture(value: &crate::data::appearance::ScriptureLayout) -> Result<()> {
+    for placement in [&value.text, &value.reference, &value.rule] {
+        if placement.x > 100 || placement.y > 100 {
+            return Err(invalid());
+        }
+    }
+    if !valid_enum(&value.text_align, &["left", "center", "right"])
+        || !(20..=100).contains(&value.text_width)
+        || !(24..=96).contains(&value.font_size)
+        || !(14..=64).contains(&value.reference_font_size)
+    {
+        return Err(invalid());
+    }
     Ok(())
 }
 
@@ -119,6 +138,11 @@ pub fn settings(value: &Settings) -> Result<()> {
         || !between(value.volume, 0.0, 1.0)
         || value.presets.len() > 40
         || !valid_enum(&value.base_screen.fit, &["contain", "cover"])
+        || value
+            .base_screen
+            .loading_position
+            .as_ref()
+            .is_some_and(|position| position.x > 100 || position.y > 100)
         || value
             .base_screen
             .image_id
@@ -188,4 +212,30 @@ pub fn saved(value: &Saved) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base_screen_loading_position_is_optional_and_validated() -> serde_json::Result<()> {
+        let legacy = serde_json::to_value(Settings::default())?;
+        let old: Settings = serde_json::from_value(legacy.clone())?;
+        assert!(old.base_screen.loading_position.is_none());
+        assert!(settings(&old).is_ok());
+
+        let mut configured = legacy;
+        configured["baseScreen"]["loadingPosition"] = serde_json::json!({"x": 38, "y": 87});
+        let valid: Settings = serde_json::from_value(configured.clone())?;
+        assert!(settings(&valid).is_ok());
+        assert_eq!(
+            serde_json::to_value(valid)?["baseScreen"],
+            configured["baseScreen"]
+        );
+
+        configured["baseScreen"]["loadingPosition"]["x"] = serde_json::json!(101);
+        assert!(settings(&serde_json::from_value(configured)?).is_err());
+        Ok(())
+    }
 }

@@ -44,7 +44,7 @@ Programa and Ajustes use one column across the entire workspace at every breakpo
 - Translation catalogue: local-edition cards with provenance/offline permission, explicit network catalogue refresh, and download actions with progress. Startup never requests Internet access; installing a translation commits only after every book succeeds.
 - Hymn filters: edition (also assigned when importing), search field scope, and favourite toggle. Metadata form adds optional lyrics, topic, authors, references and explicit sung/instrumental audio mappings. Draft values survive snapshots. No lyrics or authors are fabricated from MKV names.
 - Hymnal editions: Antiguo1962 and Nuevo2009 are visible native choices with available counts and pressed states; Todos and Sin identificar remain reachable. Edition changes select the numbering used for search, sorting and display. The detail shows both references, missing equivalences and source collisions explicitly. One stable media identity serves both views; labels explain that the available video is preserved. Number edits are explicit metadata changes, never inferred from a number alone.
-- Complete old catalogue: all527canonical titles remain searchable without local media. Catalogue metadata is separate from files; absent media shows Canción no disponible and disables projection/programme actions. Canonical numbers are unique; conflicting media references stay visible for review, and an exact title match can identify the available file without changing saved mappings. Browsing an unavailable title never replaces live content.
+- Single bundled catalog: `hymn-numbering.json` is the source of truth for both indexes. The new index lists its 613 entries; the old index is the 357 entries that carry a 1962 number, taken from the official cross-reference table printed in the 2009 hymnal. Each entry keeps its old-edition title separately.
 - Projection history: collapsed native details/list, most recent first; each row has reference/title and translation with an explicit replay button. No media URLs persisted.
 
 ## 6. Motion & interaction
@@ -59,6 +59,10 @@ Appearance editor: a labelled native modal dialog, two columns on desktop and on
 120ms ease-out opacity/transform only. Button active shifts 1px. No decorative continuous animation. Reduced-motion removes transitions. Manual project by default; an explicit automatic projection toggle sends selection immediately. Arrows navigate verses outside editable controls, B toggles blackout, Escape closes projection. Blackout pauses hymn audio; restoring resumes only if previously playing.
 
 ## 7. Depth & surface
+
+Hymn preparation overlays an ivory loading status and amber 900 ms progress ring on the base screen. The indicator is hidden when idle or blacked out; reduced motion keeps the ring static. Its position is saved as relative percentages and inset to keep the label within projection margins; settings preview supports pointer placement and keyboard-operable range controls.
+
+Windows audience output uses a transparent native surface. Opening or restoring content fades in for 140 ms; clearing or closing fades out for 160 ms to reveal the selected monitor's desktop. Clearing keeps the output connected; the explicit welcome action restores the base artwork. Reduced motion skips opacity animation, and blackout keeps its immediate, opaque black cover.
 Mixed: hairline borders define utility regions; subtle 0 2px 8px #00000008 elevation for floating notices. Reading canvas stays flat. Audience background has layered radial light: projection-light at top-left and projection-glow bottom-right on projection base. Projected text uses ample safe margins and an amber fine rule.
 
 ## 8. Accessibility constraints & accepted debt

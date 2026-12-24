@@ -10,6 +10,7 @@ export async function waitForNative(page,expected){
       switch(expected.kind){
         case 'bible':return snapshot.bibles.some(bible=>bible.id===expected.id);
         case 'hymn-count':return snapshot.hymns.length===expected.count;
+        case 'hymn':return snapshot.output.slide.kind==='hymn';
         case 'track':return snapshot.output.slide.kind==='hymn'&&snapshot.output.slide.track===expected.track;
         case 'connected':return snapshot.output.connected===expected.value;
         default:throw new Error(`Unknown native condition: ${expected.kind}`);

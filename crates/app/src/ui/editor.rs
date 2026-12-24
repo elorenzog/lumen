@@ -1,0 +1,677 @@
+use super::*;
+use std::{cell::Cell, rc::Rc};
+type Field = fn(&mut Look) -> &mut i32;
+type Color = fn(&mut Look) -> &mut u32;
+enum Drag {
+    Slider(Field, i32, i32, Bounds<Pixels>),
+    Move(Point<Pixels>, i32, i32, Size<Pixels>),
+}
+pub(crate) struct Editor {
+    pub(crate) look: Look,
+    tab: usize,
+    drag: Option<Drag>,
+    name: String,
+    typing: bool,
+    theme: Option<usize>,
+    passage: Pick,
+}
+impl Editor {
+    pub(crate) fn adjusting_filters(&self) -> bool {
+        self.tab == 3 && matches!(self.drag, Some(Drag::Slider(..)))
+    }
+    pub(super) fn browse(&mut self, books: &[Bible], dir: isize) {
+        if let Pick::Text(b, i, n) = self.passage
+            && let Some(t) = books.get(b)
+        {
+            let start = i
+                .saturating_add_signed(if dir > 0 { n as isize } else { dir })
+                .min(t.verses.len() - 1);
+            self.passage = Pick::Text(b, start, 1)
+        }
+    }
+    fn coordinates(&mut self) -> (&mut i32, &mut i32) {
+        let l = &mut self.look;
+        match self.tab {
+            1 => (&mut l.cite_x, &mut l.cite_y),
+            2 => (&mut l.rule_x, &mut l.rule_y),
+            3 => (&mut l.pan_x, &mut l.pan_y),
+            _ => (&mut l.text_x, &mut l.text_y),
+        }
+    }
+    fn drag_to(&mut self, p: Point<Pixels>) {
+        match self.drag {
+            Some(Drag::Slider(field, lo, hi, b)) => {
+                let t = ((p.x - b.origin.x) / b.size.width).clamp(0., 1.);
+                *field(&mut self.look) = lo + ((hi - lo) as f32 * t).round() as i32
+            }
+            Some(Drag::Move(start, x, y, size)) => {
+                let mut width = f32::from(size.width);
+                let mut height = f32::from(size.height);
+                if self.tab == 3 {
+                    let (_, _, iw, ih) = self.look.crop(width, height);
+                    width -= iw;
+                    height -= ih
+                }
+                let (a, b) = self.coordinates();
+                if width.abs() > 0.5 {
+                    *a = (x + ((f32::from(p.x - start.x) / width) * 100.).round() as i32)
+                        .clamp(0, 100)
+                }
+                if height.abs() > 0.5 {
+                    *b = (y + ((f32::from(p.y - start.y) / height) * 100.).round() as i32)
+                        .clamp(0, 100)
+                }
+            }
+            None => {}
+        }
+    }
+}
+fn slider(
+    cx: &Context<Desk>,
+    look: &Look,
+    label: &'static str,
+    field: Field,
+    min: i32,
+    max: i32,
+    unit: &'static str,
+) -> Stateful<Div> {
+    let value = *field(&mut look.clone());
+    let fraction = ((value - min) as f32 / (max - min) as f32).clamp(0., 1.);
+    let bounds = Rc::new(Cell::new(Bounds::default()));
+    let capture = bounds.clone();
+    let track = div()
+        .relative()
+        .flex_1()
+        .h_6()
+        .flex()
+        .justify_center()
+        .flex_col()
+        .cursor_pointer()
+        .child(
+            div().h(px(4.)).rounded_full().bg(tone(LINE)).child(
+                div()
+                    .rounded_full()
+                    .h_full()
+                    .w(relative(fraction))
+                    .bg(tone(BLUE)),
+            ),
+        )
+        .child(
+            div()
+                .absolute()
+                .left(relative(fraction))
+                .ml(px(-6.))
+                .top(px(6.))
+                .size(px(12.))
+                .rounded_full()
+                .bg(tone(BLUE)),
+        )
+        .child(
+            canvas(move |b, _, _| capture.set(b), |_, _, _, _| ())
+                .absolute()
+                .inset_0()
+                .size_full(),
+        )
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |d, e: &MouseDownEvent, _, cx| {
+                if let Some(ed) = &mut d.editor {
+                    ed.drag = Some(Drag::Slider(field, min, max, bounds.get()));
+                    ed.drag_to(e.position);
+                    cx.notify()
+                }
+            }),
+        );
+    let step = |name: &'static str, n: i32| {
+        btn(cx, name, false, move |d, _| {
+            let v = field(&mut d.editor.as_mut().unwrap().look);
+            *v = (*v + n).clamp(min, max)
+        })
+        .py_0()
+        .w_6()
+        .h_6()
+    };
+    row()
+        .id(label)
+        .flex_none()
+        .child(caption(label).w(px(100.)))
+        .child(step("−", -1))
+        .child(track)
+        .child(step("+", 1))
+        .child(
+            div()
+                .w(px(56.))
+                .text_right()
+                .text_color(tone(BLUE))
+                .child(format!("{value}{unit}")),
+        )
+}
+fn colors(cx: &Context<Desk>, l: &Look, label: &'static str, field: Color) -> Stateful<Div> {
+    let current = *field(&mut l.clone());
+    let mut palette = row().gap_1().flex_wrap();
+    for color in [
+        0xffffffu32,
+        0xffdfa8,
+        0xe7b54a,
+        0xf49272,
+        0xc36284,
+        0xbbadff,
+        0x9dd9fa,
+        0x8bdab1,
+        0x316683,
+        0x193558,
+        0x111d32,
+        0,
+    ] {
+        palette = palette.child(
+            div()
+                .id(("swatch", color as usize))
+                .size_6()
+                .rounded_full()
+                .border_2()
+                .border_color(rgb(if color == current { BLUE } else { LINE }))
+                .bg(rgb(color))
+                .cursor_pointer()
+                .on_click(cx.listener(move |d, _, _, cx| {
+                    *field(&mut d.editor.as_mut().unwrap().look) = color;
+                    cx.notify()
+                })),
+        )
+    }
+    col()
+        .id(label)
+        .flex_none()
+        .gap_1()
+        .child(
+            row()
+                .child(caption(label))
+                .child(
+                    div()
+                        .size_4()
+                        .bg(rgb(current))
+                        .border_1()
+                        .border_color(tone(LINE))
+                        .rounded_sm(),
+                )
+                .child(format!("#{current:06X}"))
+                .child(
+                    btn(cx, "Pegar HEX", false, move |d, cx| {
+                        let s = cx
+                            .read_from_clipboard()
+                            .and_then(|x| x.text())
+                            .unwrap_or_default();
+                        let hex = s.trim().trim_start_matches('#');
+                        if hex.len() == 6
+                            && let Ok(n) = u32::from_str_radix(hex, 16)
+                        {
+                            *field(&mut d.editor.as_mut().unwrap().look) = n;
+                            d.status.clear()
+                        } else {
+                            d.status = "Copia un color de seis dígitos, por ejemplo #F4CD88".into()
+                        }
+                    })
+                    .py_1(),
+                ),
+        )
+        .child(palette)
+}
+fn option(
+    cx: &Context<Desk>,
+    label: &'static str,
+    on: bool,
+    change: fn(&mut Look),
+) -> Stateful<Div> {
+    btn(cx, label, on, move |d, _| {
+        change(&mut d.editor.as_mut().unwrap().look)
+    })
+}
+impl Desk {
+    pub(super) fn edit_style(&mut self, _: &mut Context<Self>) {
+        self.status.clear();
+        self.editor = Some(Editor {
+            look: self.prefs.style.clone(),
+            tab: 0,
+            drag: None,
+            name: String::new(),
+            typing: false,
+            theme: None,
+            passage: Pick::Text(self.bible, self.verse, self.span),
+        })
+    }
+    pub(super) fn editor_key(&mut self, k: &Keystroke, cx: &mut Context<Self>) {
+        if k.key == "escape" {
+            self.editor = None;
+            cx.notify();
+            return;
+        }
+        let e = self.editor.as_mut().unwrap();
+        if e.tab == 4 && e.typing {
+            match k.key.as_str() {
+                "backspace" => {
+                    e.name.pop();
+                }
+                "enter" => e.typing = false,
+                "v" if k.modifiers.control => {
+                    if let Some(s) = cx.read_from_clipboard().and_then(|x| x.text()) {
+                        e.name = s.trim().chars().take(50).collect()
+                    }
+                }
+                _ => {
+                    let c = if k.key == "space" {
+                        " "
+                    } else {
+                        k.key_char.as_deref().unwrap_or(&k.key)
+                    };
+                    if c.chars().count() == 1 && e.name.chars().count() < 50 {
+                        e.name.push_str(c)
+                    }
+                }
+            }
+        } else if e.tab < 4 {
+            let (x, y) = e.coordinates();
+            match k.key.as_str() {
+                "up" => *y = (*y - 1).max(0),
+                "down" => *y = (*y + 1).min(100),
+                "left" => *x = (*x - 1).max(0),
+                "right" => *x = (*x + 1).min(100),
+                _ => {}
+            }
+        }
+        cx.notify()
+    }
+    fn commit_editor(&mut self, project: bool, cx: &mut Context<Self>) {
+        let Some(ed) = self.editor.as_ref() else {
+            return;
+        };
+        if let Some(path) = &ed.look.image
+            && (!path.is_file() || ed.look.filtered() && self.video_frame(&ed.look).is_none())
+        {
+            self.status = "Espera a que cargue el fondo o selecciona otro archivo".into();
+            return;
+        }
+        let p = ed.passage;
+        self.prefs.style = ed.look.clone();
+        self.status.clear();
+        self.save();
+        if !self.status.is_empty() {
+            return;
+        }
+        self.editor = None;
+        if project {
+            self.choose(p);
+            self.project(cx)
+        } else {
+            self.status = "Diseño guardado".into()
+        }
+    }
+    fn theme_list(&self, e: &Editor, cx: &Context<Self>) -> Div {
+        let mut list = col()
+            .child("Mis temas")
+            .child(caption("Escribe el nombre de un diseño para conservarlo."))
+            .child(
+                div()
+                    .id("theme-name")
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(if e.typing { BLUE } else { LINE }))
+                    .p_2()
+                    .cursor_text()
+                    .on_click(cx.listener(|d, _, _, cx| {
+                        d.editor.as_mut().unwrap().typing = true;
+                        cx.notify()
+                    }))
+                    .child(if e.typing {
+                        format!("{}│", e.name)
+                    } else if e.name.is_empty() {
+                        "Nombre del tema".into()
+                    } else {
+                        e.name.clone()
+                    }),
+            )
+            .child(
+                row()
+                    .flex_wrap()
+                    .child(btn(cx, "Guardar copia", true, |d, _| {
+                        let ed = d.editor.as_mut().unwrap();
+                        let name = ed.name.trim().to_string();
+                        if name.is_empty() || d.prefs.themes.iter().any(|(n, _)| n == &name) {
+                            d.status = "Escribe un nombre nuevo".into();
+                            return;
+                        }
+                        ed.theme = Some(d.prefs.themes.len());
+                        d.prefs.themes.push((name, ed.look.clone()));
+                        ed.typing = false;
+                        d.status = "Tema guardado".into();
+                        d.save()
+                    }))
+                    .when(e.theme.is_some(), |s| {
+                        s.child(btn(cx, "Actualizar", false, |d, _| {
+                            let ed = d.editor.as_ref().unwrap();
+                            if let Some(i) = ed.theme
+                                && !ed.name.trim().is_empty()
+                            {
+                                d.prefs.themes[i] = (ed.name.trim().into(), ed.look.clone());
+                                d.status = "Tema actualizado".into();
+                                d.save()
+                            }
+                        }))
+                    }),
+            );
+        for (i, (name, _)) in self.prefs.themes.iter().enumerate() {
+            list = list.child(
+                row()
+                    .id(("theme", i))
+                    .child(
+                        btn(cx, name.clone(), e.theme == Some(i), move |d, _| {
+                            let ed = d.editor.as_mut().unwrap();
+                            (ed.name, ed.look) = d.prefs.themes[i].clone();
+                            ed.theme = Some(i);
+                            ed.typing = false;
+                            d.status.clear()
+                        })
+                        .flex_1()
+                        .min_w_0()
+                        .truncate(),
+                    )
+                    .child(btn(cx, "Quitar", false, move |d, _| {
+                        d.prefs.themes.remove(i);
+                        d.editor.as_mut().unwrap().theme = None;
+                        d.save()
+                    })),
+            )
+        }
+        list
+    }
+    fn tools(&self, e: &Editor, cx: &Context<Self>) -> Div {
+        let l = &e.look;
+        let mut panel = col().gap_3();
+        let range = |label, field, min, max, unit| slider(cx, l, label, field, min, max, unit);
+        if e.tab < 3 {
+            let (x, y): (Field, Field) = match e.tab {
+                1 => (|l| &mut l.cite_x, |l| &mut l.cite_y),
+                2 => (|l| &mut l.rule_x, |l| &mut l.rule_y),
+                _ => (|l| &mut l.text_x, |l| &mut l.text_y),
+            };
+            panel = panel
+                .child(caption("POSICIÓN EN PANTALLA").text_color(tone(GOLD)))
+                .child(range("Horizontal", x, 0, 100, "%"))
+                .child(range("Vertical", y, 0, 100, "%"))
+                .child(
+                    row()
+                        .child(btn(cx, "Arriba", false, move |d, _| {
+                            *y(&mut d.editor.as_mut().unwrap().look) = 15
+                        }))
+                        .child(btn(cx, "Centro", false, move |d, _| {
+                            let l = &mut d.editor.as_mut().unwrap().look;
+                            *x(l) = 50;
+                            *y(l) = 50
+                        }))
+                        .child(btn(cx, "Abajo", false, move |d, _| {
+                            *y(&mut d.editor.as_mut().unwrap().look) = 85
+                        })),
+                )
+                .child(div().h_px().bg(tone(LINE)))
+        }
+        match e.tab {
+            0 => panel
+                .child(caption("VERSÍCULO").text_color(tone(GOLD)))
+                .child(
+                    row()
+                        .flex_wrap()
+                        .child(option(cx, "Georgia", l.serif, |l| {
+                            l.serif = true;
+                            l.arial = false
+                        }))
+                        .child(option(cx, "Segoe UI", !l.serif && !l.arial, |l| {
+                            l.serif = false;
+                            l.arial = false
+                        }))
+                        .child(option(cx, "Arial", l.arial, |l| {
+                            l.serif = false;
+                            l.arial = true
+                        }))
+                        .child(option(cx, "Negrita", l.bold, |l| l.bold ^= true)),
+                )
+                .child(
+                    row()
+                        .child(option(cx, "Izquierda", l.left, |l| {
+                            l.left = true;
+                            l.right = false
+                        }))
+                        .child(option(cx, "Centrado", !l.left && !l.right, |l| {
+                            l.left = false;
+                            l.right = false
+                        }))
+                        .child(option(cx, "Derecha", l.right, |l| {
+                            l.right = true;
+                            l.left = false
+                        })),
+                )
+                .child(range("Tamaño", |l| &mut l.scale, 25, 200, "%"))
+                .child(range("Ancho", |l| &mut l.width, 20, 100, "%"))
+                .child(range("Interlineado", |l| &mut l.leading, 100, 200, "%"))
+                .child(range("Sombra", |l| &mut l.shadow, 0, 8, ""))
+                .child(range("Contorno", |l| &mut l.outline, 0, 4, ""))
+                .child(colors(cx, l, "Color del texto", |l| &mut l.ink)),
+            1 => panel
+                .child(
+                    row()
+                        .flex_wrap()
+                        .child(option(cx, "Mostrar cita", l.reference, |l| {
+                            l.reference ^= true
+                        }))
+                        .child(option(cx, "Mostrar versión", l.translation, |l| {
+                            l.translation ^= true
+                        })),
+                )
+                .child(range("Tamaño", |l| &mut l.cite_size, 14, 85, "‰"))
+                .child(colors(cx, l, "Color de la cita", |l| &mut l.gold)),
+            2 => panel
+                .child(option(cx, "Mostrar separador", l.line, |l| l.line ^= true))
+                .child(range("Longitud", |l| &mut l.rule_width, 1, 100, "%"))
+                .child(range("Grosor", |l| &mut l.thickness, 1, 20, "‰"))
+                .child(colors(cx, l, "Color de línea", |l| &mut l.rule_color)),
+            3 => self.background_controls(l, cx),
+            _ => self.theme_list(e, cx),
+        }
+    }
+
+    fn background_controls(&self, l: &Look, cx: &Context<Self>) -> Div {
+        let mut presets = row().flex_wrap();
+        for (i, name) in ["Noche", "Bosque", "Ciruela", "Ocaso", "Pizarra", "Negro"]
+            .into_iter()
+            .enumerate()
+        {
+            presets = presets.child(
+                btn(
+                    cx,
+                    name,
+                    l.image.is_none() && !l.custom && l.theme == i,
+                    move |d, _| {
+                        let l = &mut d.editor.as_mut().unwrap().look;
+                        l.image = None;
+                        l.video = false;
+                        l.theme = i;
+                        l.custom = false;
+                        l.angle = 145;
+                    },
+                )
+                .child(div().size_4().rounded_full().bg(rgb(PALETTES[i].0))),
+            )
+        }
+        let mut panel = col()
+            .child(caption("FONDOS DE LUMEN").text_color(tone(GOLD)))
+            .child(presets)
+            .child(
+                row()
+                    .flex_wrap()
+                    .child(btn(cx, "Imagen", l.image.is_some() && !l.video, |d, cx| {
+                        d.choose_image(false, cx)
+                    }))
+                    .child(btn(cx, "Video en bucle", l.video, |d, cx| {
+                        d.choose_media(false, true, cx)
+                    }))
+                    .child(option(
+                        cx,
+                        "Color y degradado",
+                        l.custom && l.image.is_none(),
+                        |l| {
+                            l.custom = true;
+                            l.image = None;
+                            l.video = false
+                        },
+                    )),
+            );
+        if let Some(path) = &l.image {
+            panel=panel.child(caption(path.file_name().unwrap_or_default().to_string_lossy().into_owned()).truncate())
+ .child(row().flex_wrap().child(option(cx,"Cubrir",!l.contain,|l|l.contain=false)).child(option(cx,"Ajustar",l.contain,|l|l.contain=true)).child(option(cx,"Restablecer encuadre",false,Look::reset_crop)))
+ .child(slider(cx,l,"Zoom",|l|&mut l.zoom,100,400,"%"))
+ .child(slider(cx,l,"Horizontal",|l|&mut l.pan_x,0,100,"%"))
+ .child(slider(cx,l,"Vertical",|l|&mut l.pan_y,0,100,"%"))
+ .child(slider(cx,l,"Oscurecer",|l|&mut l.dim,0,95,"%"))
+ .child(slider(cx,l,"Brillo",|l|&mut l.brightness,-75,75,"%"))
+ .child(slider(cx,l,"Contraste",|l|&mut l.contrast,25,200,"%"))
+ .child(slider(cx,l,"Saturación",|l|&mut l.saturation,0,200,"%"))
+ .child(slider(cx,l,"Desenfoque",|l|&mut l.blur,0,20,""))
+ .child(row().child(option(cx,"Reflejar",l.mirror,|l|l.mirror^=true)).child(option(cx,"Quitar filtros",false,|l|{l.brightness=0;l.contrast=100;l.saturation=100;l.blur=0;l.mirror=false})))
+ .child(caption("Amplía el fondo para desplazarlo en ambos ejes. El archivo original se conserva."))
+        } else if l.custom {
+            panel = panel
+                .child(colors(cx, l, "Color principal", |l| &mut l.start))
+                .child(colors(cx, l, "Segundo color", |l| &mut l.end))
+                .child(option(cx, "Usar color sólido", l.start == l.end, |l| {
+                    l.end = l.start
+                }))
+                .child(slider(cx, l, "Ángulo", |l| &mut l.angle, 0, 360, "°"))
+        }
+        panel
+    }
+    pub(super) fn editor_view(&self, size: Size<Pixels>, cx: &Context<Self>) -> Div {
+        let e = self.editor.as_ref().unwrap();
+        let mut slide = self.slide(e.passage);
+        slide.look = e.look.clone();
+        slide.motion = self.video_frame(&e.look);
+        if e.adjusting_filters() && slide.motion.is_none() && e.look.filtered() {
+            slide.motion = self
+                .streams
+                .iter()
+                .find(|(k, _)| Some(&k.0) == e.look.image.as_ref())
+                .and_then(|(_, s)| s.current())
+        }
+        let width = (size.width - px(466.))
+            .min((size.height - px(248.)) * 1.777778)
+            .max(px(250.));
+        let height = width * 0.5625;
+        let mut tabs = row().flex_wrap();
+        for (i, label) in ["Versículo", "Cita", "Línea", "Fondo", "Mis temas"]
+            .into_iter()
+            .enumerate()
+        {
+            tabs = tabs.child(btn(cx, label, e.tab == i, move |d, _| {
+                let e = d.editor.as_mut().unwrap();
+                e.tab = i;
+                e.typing = i == 4;
+                d.status.clear()
+            }))
+        }
+        let preview = div()
+            .id("preview")
+            .relative()
+            .flex_none()
+            .w(width)
+            .h(height)
+            .overflow_hidden()
+            .when(e.tab < 4, |s| s.cursor_move())
+            .child(slide.frame(width, height))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |d, event: &MouseDownEvent, _, _| {
+                    let e = d.editor.as_mut().unwrap();
+                    if e.tab == 4 {
+                        return;
+                    }
+                    let (x, y) = e.coordinates();
+                    e.drag = Some(Drag::Move(
+                        event.position,
+                        *x,
+                        *y,
+                        gpui::size(width, height),
+                    ))
+                }),
+            );
+        let main=col().flex_1().min_w_0().h_full().p_4().items_center().justify_center()
+ .child(row().w(width).justify_between().child(caption("VISTA PREVIA   /   16 : 9")).child(caption(slide.title.clone())))
+ .child(preview).child(caption(match e.tab{0=>"Arrastra para mover el versículo. Ajusta el ancho para dejar espacio a los lados.",1=>"Arrastra para colocar la cita y la versión.",2=>"Arrastra para mover la línea divisoria.",3=>"Arrastra la imagen o el video para cambiar el encuadre.",_=>"Carga un tema para previsualizarlo antes de aplicarlo."}))
+ .child(caption("Los cambios en la vista previa no modifican la salida en vivo."));
+        let controls = col()
+            .bg(tone(WHITE))
+            .w(px(414.))
+            .flex_none()
+            .h_full()
+            .p_4()
+            .border_l_1()
+            .border_color(tone(LINE))
+            .child(tabs)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .id(("panel", e.tab))
+                    .overflow_y_scroll()
+                    .child(self.tools(e, cx)),
+            );
+        col()
+            .size_full()
+            .gap_0()
+            .bg(tone(BG))
+            .text_color(tone(INK))
+            .font_family("Segoe UI")
+            .text_sm()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .on_mouse_move(cx.listener(|d, event: &MouseMoveEvent, _, cx| {
+                if let Some(ed) = &mut d.editor
+                    && ed.drag.is_some()
+                {
+                    if event.pressed_button == Some(MouseButton::Left) {
+                        ed.drag_to(event.position);
+                        cx.notify()
+                    } else {
+                        ed.drag = None
+                    }
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|d, _, _, _| {
+                    if let Some(ed) = &mut d.editor {
+                        ed.drag = None
+                    }
+                }),
+            )
+            .child(
+                row()
+                    .flex_none()
+                    .px_5()
+                    .h_16()
+                    .bg(tone(WHITE))
+                    .border_b_1()
+                    .border_color(tone(LINE))
+                    .child(icon('\u{e790}').text_color(tone(BLUE)))
+                    .child(heading("Diseño de versículos"))
+                    .child(div().flex_1())
+                    .child(btn(cx, "Restablecer", false, |d, _| {
+                        d.editor.as_mut().unwrap().look = Look::default()
+                    }))
+                    .child(btn(cx, "Cancelar", false, |d, _| d.editor = None))
+                    .child(btn(cx, "Guardar", false, |d, cx| {
+                        d.commit_editor(false, cx)
+                    }))
+                    .child(primary(btn(cx, "Guardar y proyectar", true, |d, cx| {
+                        d.commit_editor(true, cx)
+                    }))),
+            )
+            .child(row().gap_0().flex_1().min_h_0().child(main).child(controls))
+            .child(self.controls(cx))
+    }
+}

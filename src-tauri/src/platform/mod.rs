@@ -5,7 +5,9 @@ mod windows;
 
 pub use dialogs::{PickRequest, pick_files};
 pub use profile::paths;
-pub use windows::{close_output, create_main, displays, open_output, watch_displays};
+pub use windows::{
+    close_output, create_main, displays, open_output, output_handle, watch_displays,
+};
 
 use crate::error::{Error, Result};
 use tauri_plugin_opener::OpenerExt;

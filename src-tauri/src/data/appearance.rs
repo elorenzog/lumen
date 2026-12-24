@@ -21,6 +21,8 @@ pub struct Appearance {
     pub line_height: f64,
     pub shadow: f64,
     pub outline: f64,
+    /// The Bible background is configured apart from the base screen.
+    pub scripture: ScriptureLayout,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -43,7 +45,52 @@ impl Default for Appearance {
             line_height: 1.4,
             shadow: 2.0,
             outline: 0.0,
+            scripture: ScriptureLayout::default(),
             extra: BTreeMap::new(),
+        }
+    }
+}
+/// Where one part of the projected Bible sits, as a share of the screen.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Placement {
+    pub x: u8,
+    pub y: u8,
+}
+impl Default for Placement {
+    fn default() -> Self {
+        Self { x: 50, y: 50 }
+    }
+}
+/// The Bible background places the verse, the reference and the rule on their
+/// own, apart from the base screen.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ScriptureLayout {
+    pub text: Placement,
+    pub reference: Placement,
+    pub rule: Placement,
+    pub text_align: String,
+    pub text_width: u8,
+    pub font_size: u8,
+    pub reference_font_size: u8,
+    pub show_rule: bool,
+    pub show_reference: bool,
+    pub show_translation: bool,
+}
+impl Default for ScriptureLayout {
+    fn default() -> Self {
+        Self {
+            text: Placement { x: 50, y: 50 },
+            reference: Placement { x: 50, y: 78 },
+            rule: Placement { x: 50, y: 30 },
+            text_align: "center".into(),
+            text_width: 82,
+            font_size: 52,
+            reference_font_size: 28,
+            show_rule: true,
+            show_reference: true,
+            show_translation: true,
         }
     }
 }
@@ -63,6 +110,8 @@ pub struct ThemePreset {
 pub struct BaseScreen {
     pub image_id: Option<String>,
     pub fit: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loading_position: Option<LoadingPosition>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -71,9 +120,15 @@ impl Default for BaseScreen {
         Self {
             image_id: None,
             fit: "contain".into(),
+            loading_position: None,
             extra: BTreeMap::new(),
         }
     }
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct LoadingPosition {
+    pub x: u8,
+    pub y: u8,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

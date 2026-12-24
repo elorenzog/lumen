@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/app", "crates/core", "crates/video"]
+exclude = ["src-tauri"]
+default-members = ["crates/app"]
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.dev.package.lumen-core]
+opt-level = 3
+
+[profile.dev.package.serde_json]
+opt-level = 2

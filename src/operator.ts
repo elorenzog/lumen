@@ -12,7 +12,7 @@ import { appearanceActions } from './appearance-actions';
 import { baseScreenActions } from './base-screen-actions';
 import { baseImageErrors } from './ui/base-screen';
 import { selectRange } from './shared/selection';
-import { selectedOldCatalog } from './shared/old-hymn-catalog';
+import { selectedIndex } from './shared/hymn-index';
 import { parseSettingsTab, settingsTabKeys } from './ui/settings';
 import { developers } from './shared/app-info';
 
@@ -32,7 +32,13 @@ export async function operator(root:HTMLElement):Promise<void>{
   baseImageErrors(root,message=>showError(new LumenError('base-image',message)));
   const guarded=(promise:Promise<unknown>):void=>{void promise.catch(showError);};
   const renderer=operatorRenderer(root,state,()=>syncPreview());
-  const render=():void=>renderer.full();
+  const render=():void=>{
+    // A hymn can be linked to a catalogue row after the row was selected; keep
+    // the chosen track valid so playback never asks for a track that is absent.
+    const hymn=currentHymn(state);
+    if(hymn&&!hymn.tracks.some(track=>track.index===state.track))state.track=hymn.tracks[0]?.index??0;
+    renderer.full();
+  };
   root.addEventListener('keydown',settingsTabKeys);
   const syncPreview=():void=>{
     const video=root.querySelector<HTMLVideoElement>('[data-live-preview] .stage-video');if(!video)return;
@@ -50,7 +56,7 @@ export async function operator(root:HTMLElement):Promise<void>{
   const saveSettings=async():Promise<void>=>{await invoke({type:'settings',settings:state.snapshot.settings});};
   let projectRequest=0;
   const project=async(selected?:Slide):Promise<void>=>{
-    if(!selected&&state.view==='himnario'&&selectedOldCatalog(state.snapshot,state.selectedHymn)&&!currentHymn(state))throw new LumenError('song-unavailable','Canción no disponible. Importa y vincula un archivo antes de reproducirla.');
+    if(!selected&&state.view==='himnario'&&selectedIndex(state.snapshot,state.selectedHymn)&&!currentHymn(state))throw new LumenError('song-unavailable','Este himno está en el índice de LUMEN, pero todavía no tiene un archivo de video. Importa el MKV para reproducirlo.');
     if(!selected&&state.view!=='biblia'&&state.view!=='himnario')return;
     const slide=selected??selectionSlide(state);
     if(!selected&&state.view==='himnario'&&slide.kind!=='hymn')throw new LumenError('selection','Selecciona un himno antes de reproducir.');
@@ -112,7 +118,13 @@ export async function operator(root:HTMLElement):Promise<void>{
           if(doubleClick&&!state.snapshot.settings.autoProject)await project();
         }break;
       }
-      case 'hymn':{state.selectedHymn=id??null;const hymn=currentHymn(state);state.track=hymn?.tracks[0]?.index??0;render();break;}
+      case 'hymn':{const target=id??null;
+        // A catalogue row is a browsable entry, not the media itself. When it
+        // has a file linked, select that file so the track and playback follow
+        // the real hymn; keep the row id when it is still unavailable.
+        const linked=selectedIndex(state.snapshot,target)?.playable;
+        state.selectedHymn=linked?.id??target;
+        const hymn=currentHymn(state);state.track=hymn?.tracks[0]?.index??0;render();break;}
       case 'previous-chapter':changeChapter(-1);break;
       case 'next-chapter':changeChapter(1);break;
       case 'clear-search':state.query='';render();break;
@@ -136,7 +148,12 @@ export async function operator(root:HTMLElement):Promise<void>{
       case 'program-up':case 'program-down':{const list=[...state.snapshot.program];const index=list.findIndex(p=>p.id===id);const target=index+(action==='program-up'?-1:1);const current=list[index];const other=list[target];if(current&&other){list[index]=other;list[target]=current;await updateProgram(list);}break;}
     }
   };
-  root.addEventListener('click',event=>{if(!(event.target instanceof Element))return;const button=event.target.closest<HTMLElement>('[data-action]');if(button&&!button.hasAttribute('disabled'))guarded(handle(button.dataset['action']??'',button.dataset['id'],button,event));});
+  root.addEventListener('click',event=>{
+    if(!(event.target instanceof Element))return;
+    const preview=event.target.closest<HTMLElement>('[data-base-screen-preview]');
+    if(preview){base.place(event,preview);return;}
+    const button=event.target.closest<HTMLElement>('[data-action]');if(button&&!button.hasAttribute('disabled'))guarded(handle(button.dataset['action']??'',button.dataset['id'],button,event));
+  });
   root.addEventListener('change',event=>{
     const target=event.target;if(!(target instanceof HTMLInputElement||target instanceof HTMLSelectElement))return;
     guarded((async()=>{

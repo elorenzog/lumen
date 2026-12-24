@@ -14,8 +14,8 @@ export const trackSchema = z.object({ index: z.number().int().nonnegative(), lab
 export const hymnMetadataSchema=z.object({number1962:z.number().int().positive().nullable().default(null),number2009:z.number().int().positive().nullable().default(null),numberingSource:z.string().max(1000).default(''),numberingConflict:z.boolean().default(false),edition:z.enum(['1962','2009','unknown']).default('unknown'),favorite:z.boolean().default(false),topic:z.string().max(1000).default(''),lyrics:z.string().max(50000).default(''),lyricist:z.string().max(500).default(''),composer:z.string().max(500).default(''),references:z.string().max(2000).default(''),sungTrack:z.number().int().nonnegative().nullable().default(null),instrumentalTrack:z.number().int().nonnegative().nullable().default(null)});
 export const hymnSchema = z.object({ id: z.string(), number: z.number().int().positive(), title: z.string(), path: z.string(), duration: z.number().nonnegative(), tracks: z.array(trackSchema).min(1), size: z.number(), modified: z.number() }).extend(hymnMetadataSchema.shape);
 export type Hymn = z.infer<typeof hymnSchema>;
-export const oldHymnCatalogEntrySchema = z.object({ number: z.number().int().min(1).max(527), title: z.string().trim().min(1).max(500) });
-export type OldHymnCatalogEntry = z.infer<typeof oldHymnCatalogEntrySchema>;
+export const hymnIndexEntrySchema = z.object({ id: z.string(), number2009: z.number().int().positive(), number1962: z.number().int().positive().nullable(), titles: z.array(z.string().min(1).max(500)).min(1), titles1962: z.array(z.string().min(1).max(500)).default([]) });
+export type HymnIndexEntry = z.infer<typeof hymnIndexEntrySchema>;
 export const slideSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('welcome'), title: z.string(), subtitle: z.string() }),
   z.object({ kind: z.literal('verse'), text: z.string(), reference: z.string(), translation: z.string() }),
@@ -28,11 +28,11 @@ export type ProgramItem = z.infer<typeof programItemSchema>;
 export const historySchema=programItemSchema.extend({projectedAt:z.number()});
 export const savedSchema = z.object({ hymns: z.array(hymnSchema), program: z.array(programItemSchema), history:z.array(historySchema).max(30).default([]), settings: settingsSchema, backgrounds:z.array(backgroundAssetSchema).max(200).default([]) });
 export type Saved = z.infer<typeof savedSchema>;
-export const outputSchema = z.object({ slide: slideSchema, blackout: z.boolean(), playing: z.boolean(), position: z.number().nonnegative(), updatedAt: z.number(), connected: z.boolean(), displayId: z.number().nullable(), revision: z.number().int(), preparing:z.object({hymnId:z.string(),title:z.string(),track:z.number().int().nonnegative()}).nullable().default(null) });
+export const outputSchema = z.object({ slide: slideSchema, blackout: z.boolean(), cleared:z.boolean().optional(), playing: z.boolean(), position: z.number().nonnegative(), updatedAt: z.number(), connected: z.boolean(), displayId: z.number().nullable(), revision: z.number().int(), preparing:z.object({hymnId:z.string(),title:z.string(),track:z.number().int().nonnegative()}).nullable().default(null) });
 export type Output = z.infer<typeof outputSchema>;
 export const displaySchema = z.object({ id: z.number(), label: z.string(), width: z.number(), height: z.number(), primary: z.boolean() });
 export const startupInfoSchema = z.object({ supported: z.boolean(), enabled: z.boolean(), error: z.string().nullable() });
-export const snapshotSchema = savedSchema.extend({ startup:startupInfoSchema.default(()=>({supported:false,enabled:false,error:null})), updates:updateInfoSchema.default(()=>({...initialUpdateInfo})), remote:remoteInfoSchema.default(()=>({...disabledRemote})), oldHymnCatalog: z.array(oldHymnCatalogEntrySchema).default([]), output: outputSchema, displays: z.array(displaySchema), bibles: z.array(bibleSchema.omit({ verses: true }).extend({ count: z.number() })), backgroundMedia:z.array(backgroundMediaSchema).default([]) });
+export const snapshotSchema = savedSchema.extend({ startup:startupInfoSchema.default(()=>({supported:false,enabled:false,error:null})), updates:updateInfoSchema.default(()=>({...initialUpdateInfo})), remote:remoteInfoSchema.default(()=>({...disabledRemote})), hymnIndex: z.array(hymnIndexEntrySchema).default([]), output: outputSchema, displays: z.array(displaySchema), bibles: z.array(bibleSchema.omit({ verses: true }).extend({ count: z.number() })), backgroundMedia:z.array(backgroundMediaSchema).default([]) });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export const actionSchema = z.discriminatedUnion('type', [
   z.object({type:z.literal('startup-preference'),enabled:z.boolean()}),

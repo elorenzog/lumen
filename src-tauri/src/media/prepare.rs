@@ -34,23 +34,19 @@ impl MediaService {
         }
         let metadata = tokio::fs::metadata(&hymn.path).await?;
         let key = format!(
-            "{}:{}:{}:{track}:v2",
+            "{}:{}:{}:{track}",
             hymn.id,
             metadata.len(),
             probe::modified_ms(&metadata)?
         );
-        let target = self
-            .cache
-            .join(format!("{:x}.mp4", Sha256::digest(key.as_bytes())));
-        tokio::fs::create_dir_all(&self.cache).await?;
-        let lock = self.publication_lock(&target);
-        {
-            let _publication = cache::acquire(&lock, token).await?;
-            if cache::cached(&target).await? {
-                active(token)?;
-                return Ok(target);
-            }
-        }
+        let cache_path = |version| {
+            self.cache.join(format!(
+                "{:x}.mp4",
+                Sha256::digest(format!("{key}:v{version}"))
+            ))
+        };
+        // Keep the older H.264/AAC cache readable without publishing MP3 into it.
+        let target = cache_path(if cfg!(windows) { 3 } else { 2 });
         let info = self.probe(Path::new(&hymn.path), token).await?;
         let video = info
             .streams
@@ -66,39 +62,79 @@ impl MediaService {
                 "El vídeo o la pista seleccionada ya no están disponibles en el archivo.",
             ));
         };
+        // The WebView2 runtime always decodes the first audio stream, so only that
+        // track can be served unchanged. Every other track keeps the MP4 remux.
+        let first_audio = info
+            .streams
+            .iter()
+            .find(|stream| stream.codec_type == "audio")
+            .map(|stream| stream.index);
+        if encoding::direct_playback(video, audio, first_audio) {
+            active(token)?;
+            return Ok(PathBuf::from(&hymn.path));
+        }
+        tokio::fs::create_dir_all(&self.cache).await?;
+        let lock = self.publication_lock(&target);
+        {
+            let _publication = cache::acquire(&lock, token).await?;
+            if cache::cached(&target).await? {
+                active(token)?;
+                return Ok(target);
+            }
+            if cfg!(windows) {
+                let legacy = cache_path(2);
+                if cache::cached(&legacy).await? {
+                    active(token)?;
+                    return Ok(legacy);
+                }
+            }
+        }
         let options = encoding::options(video, audio);
         let temporary = cache::suffix(&target, &format!(".{}.tmp", Uuid::new_v4()));
         let completion = cache::suffix(&temporary, ".json");
         let _cleanup = TemporaryFiles(vec![temporary.clone(), completion.clone()]);
         status(format!("Preparando {} · {}…", hymn.number, hymn.title));
         let progress = progress(hymn, token, Arc::clone(&status));
-        let arguments = command(hymn, track, &temporary, &options);
-        if let Err(error) = self
-            .process
-            .run(&self.ffmpeg, &arguments, token, Some(Arc::clone(&progress)))
-            .await
-        {
+        let run = |encoding: &[&str]| {
+            let arguments = command(hymn, track, &temporary, encoding);
+            let progress = Arc::clone(&progress);
+            async move {
+                self.process
+                    .run(&self.ffmpeg, &arguments, token, Some(progress))
+                    .await
+            }
+        };
+        let mut audio_codec = "aac";
+        let result = if let Some(copy) = encoding::mp3_copy_options(video, audio) {
+            match run(&copy).await {
+                Ok(bytes) => {
+                    audio_codec = "mp3";
+                    Ok(bytes)
+                }
+                Err(error) if error.code == "media" => {
+                    active(token)?;
+                    run(&options).await
+                }
+                Err(error) => Err(error),
+            }
+        } else {
+            run(&options).await
+        };
+        if let Err(error) = result {
             active(token)?;
             if error.is_cancelled() || error.code != "media" || options.get(1) != Some(&"copy") {
                 return Err(error);
             }
             status(format!("Adaptando el vídeo del himno {}…", hymn.number));
             let fallback = encoding::options(&Stream::default(), &Stream::default());
-            self.process
-                .run(
-                    &self.ffmpeg,
-                    &command(hymn, track, &temporary, &fallback),
-                    token,
-                    Some(progress),
-                )
-                .await?;
+            run(&fallback).await?;
         }
         active(token)?;
         let prepared = self.probe(&temporary, token).await?;
         if !prepared.streams.iter().any(|stream| {
             stream.codec_type == "video" && stream.codec_name.as_deref() == Some("h264")
         }) || !prepared.streams.iter().any(|stream| {
-            stream.codec_type == "audio" && stream.codec_name.as_deref() == Some("aac")
+            stream.codec_type == "audio" && stream.codec_name.as_deref() == Some(audio_codec)
         }) {
             return Err(Error::new(
                 "media",

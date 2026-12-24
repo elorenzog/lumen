@@ -12,7 +12,6 @@ imports/
 Biblias-para-importar/
 Firmas-locales/
 resources/bibles/
-/Iniciar-LUMEN.cmd
 scripts/audit-legacy-media.mjs
 .debug-journal.md
 .env
@@ -43,3 +42,7 @@ scripts/probe-bib-readonly.ps1
 scripts/export-kjv-local.ps1
 scripts/import-kjv-ui.ps1
 scripts/inspect-legacy.ps1
+
+/target/
+/Iniciar-LUMEN-Tauri.cmd
+/.lumen-local/

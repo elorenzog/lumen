@@ -1,6 +1,5 @@
 pub use crate::data::models::{
-    BibleInfo, History, Hymn, HymnMetadata, OldHymnCatalogEntry, ProgramItem, Saved, Settings,
-    Verse,
+    BibleInfo, History, Hymn, HymnMetadata, ProgramItem, Saved, Settings, Verse,
 };
 use crate::remote::RemoteInfo;
 use crate::updates::UpdateInfo;
@@ -76,6 +75,8 @@ pub struct Preparation {
 pub struct Output {
     pub slide: Slide,
     pub blackout: bool,
+    #[serde(default)]
+    pub cleared: bool,
     pub playing: bool,
     pub position: f64,
     pub updated_at: f64,
@@ -89,6 +90,7 @@ impl Default for Output {
         Self {
             slide: Slide::welcome(),
             blackout: false,
+            cleared: false,
             playing: false,
             position: 0.0,
             updated_at: crate::core::now(),
@@ -126,6 +128,18 @@ pub struct BackgroundMedia {
     pub url: String,
 }
 
+/// One title of the bundled hymnal index, with the numbers it carries in both
+/// editions and the titles it is known by.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HymnIndexEntry {
+    pub id: String,
+    pub number2009: u32,
+    pub number1962: Option<u32>,
+    pub titles: Vec<String>,
+    pub titles1962: Vec<String>,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
@@ -134,7 +148,7 @@ pub struct Snapshot {
     pub saved: Saved,
     pub updates: UpdateInfo,
     pub remote: RemoteInfo,
-    pub old_hymn_catalog: Vec<OldHymnCatalogEntry>,
+    pub hymn_index: Vec<HymnIndexEntry>,
     pub output: Output,
     pub displays: Vec<Display>,
     pub bibles: Vec<BibleInfo>,
