@@ -119,7 +119,7 @@ pub fn output_handle(app: &AppHandle) -> Option<usize> {
     let handle = window.hwnd().ok()?;
     // The webview reports its own child window, but the native video window
     // has to be owned by the top-level projection window.
-    let raw = HWND(handle.0 as *mut std::ffi::c_void);
+    let raw = HWND(handle.0);
     let top = unsafe { GetAncestor(raw, GA_ROOT) };
     let owner = if top.0.is_null() { raw } else { top };
     Some(owner.0 as usize)
