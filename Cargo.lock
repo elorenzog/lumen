@@ -905,7 +905,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.101.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2529,13 +2529,16 @@ dependencies = [
 
 [[package]]
 name = "lumen-app"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
+ "base64",
+ "embed-resource",
  "gpui",
  "gpui_platform",
  "image",
  "lumen-core",
  "lumen-video",
+ "minisign-verify",
  "qrcodegen",
  "rand 0.9.5",
  "raw-window-handle",
@@ -2665,6 +2668,12 @@ checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
 dependencies = [
  "autocfg",
 ]
+
+[[package]]
+name = "minisign-verify"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22f9645cb765ea72b8111f36c522475d2daa0d22c957a9826437e97534bc4e9e"
 
 [[package]]
 name = "miniz_oxide"

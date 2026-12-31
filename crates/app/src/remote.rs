@@ -16,22 +16,24 @@ struct Call {
     sent: Instant,
 }
 
-fn pairing_image(address: &str) -> Arc<RenderImage> {
+fn pairing_url(address: &str, pin: &str) -> String {
+    format!("http://{address}/#pin={pin}")
+}
+
+fn pairing_pixels(address: &str, pin: &str) -> image::RgbaImage {
     let code =
-        qrcodegen::QrCode::encode_text(&format!("http://{address}"), qrcodegen::QrCodeEcc::Medium)
+        qrcodegen::QrCode::encode_text(&pairing_url(address, pin), qrcodegen::QrCodeEcc::Medium)
             .expect("IPv4 URL fits a QR");
     let size = (code.size() as u32 + 8) * 6;
-    let pixels = image::RgbaImage::from_fn(size, size, |x, y| {
+    image::RgbaImage::from_fn(size, size, |x, y| {
         let c = if code.get_module((x / 6) as i32 - 4, (y / 6) as i32 - 4) {
             0
         } else {
             255
         };
         image::Rgba([c, c, c, 255])
-    });
-    Arc::new(RenderImage::new(vec![image::Frame::new(pixels)]))
+    })
 }
-
 fn phone() -> String {
     include_str!("phone.html")
         .replace("/*tokens*/", include_str!("../../../src/tokens.css"))
@@ -40,6 +42,9 @@ fn phone() -> String {
 }
 pub struct Remote {
     pub qr: Arc<RenderImage>,
+    pub qr_width: f32,
+    pub page_opened: bool,
+    page_requested: Arc<AtomicBool>,
     calls: Receiver<Call>,
     last_seen: Option<Instant>,
     pub address: String,
@@ -154,14 +159,23 @@ impl Remote {
         Self::bind(ip)
     }
     fn bind(ip: Ipv4Addr) -> io::Result<Self> {
-        let listener = TcpListener::bind((ip, 0))?;
+        let listener = if ip.is_loopback() {
+            TcpListener::bind((ip, 0))?
+        } else {
+            TcpListener::bind((ip, 8787)).or_else(|_| TcpListener::bind((ip, 0)))?
+        };
         listener.set_nonblocking(true)?;
         let address = listener.local_addr()?.to_string();
         let pin = rand::random_range(10000000..100000000).to_string();
         let (tx, rx) = mpsc::sync_channel(12);
         let (requests, calls) = mpsc::sync_channel(4);
+        let pixels = pairing_pixels(&address, &pin);
+        let page_requested = Arc::new(AtomicBool::new(false));
         let remote = Self {
-            qr: pairing_image(&address),
+            page_opened: false,
+            page_requested: page_requested.clone(),
+            qr_width: pixels.width() as f32,
+            qr: Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])),
             calls,
             last_seen: None,
             address: address.clone(),
@@ -173,19 +187,22 @@ impl Remote {
         let running = remote.running.clone();
         let state = remote.state.clone();
         std::thread::Builder::new().name("lumen-remote".into()).spawn(move||{
+ let mut pending=Vec::new();
  let mut attempts=0;let mut since=Instant::now();
  while running.load(Ordering::Acquire){
- let (mut stream,_)=match listener.accept(){Ok(s)=>s,Err(e)if e.kind()==io::ErrorKind::WouldBlock=>{std::thread::sleep(Duration::from_millis(35));continue},Err(_)=>break};
+ let Some((mut stream,request))=next_request(&listener,&mut pending,&running) else{break};
  let _=stream.set_nonblocking(false);
- let _=stream.set_write_timeout(Some(Duration::from_secs(1)));
- let request=read_headers(&mut stream).unwrap_or_default();
+ let _=stream.set_write_timeout(Some(Duration::from_secs(2)));
  if !running.load(Ordering::Acquire){break}
  let mut lines=request.lines();let method=lines.next().unwrap_or("");
  let header=|key:&str|request.lines().skip(1).filter_map(|s|s.split_once(':')).find(|(k,_)|k.eq_ignore_ascii_case(key)).map(|(_,v)|v.trim()).unwrap_or("");
  if since.elapsed()>Duration::from_secs(60){attempts=0;since=Instant::now()}
  let mut body=String::new();
  let (code,mime)=if header("host")!=address{(403,"text/plain")}
- else if method=="GET / HTTP/1.1"{body=phone();(200,"text/html")}
+ else if matches!(method,"GET / HTTP/1.1"|"GET / HTTP/1.0"|"HEAD / HTTP/1.1"){
+   if method.starts_with("GET "){page_requested.store(true,Ordering::Release);body=phone();}
+   (200,"text/html")
+ }
  else if method!="POST /api HTTP/1.1"{(404,"text/plain")}
  else if attempts>=10{(429,"text/plain")}
  else if header("x-lumen-pin")!=pin{attempts+=1;(403,"text/plain")}
@@ -237,21 +254,68 @@ fn valid(cmd: &str) -> bool {
             || (k == "ref" && reference(n).is_some())
     })
 }
-fn read_headers(stream: &mut TcpStream) -> Option<String> {
-    let start = Instant::now();
-    let mut buf = [0; 4096];
-    let mut size = 0;
-    while size < buf.len() {
-        let timeout = Duration::from_secs(2).checked_sub(start.elapsed())?;
-        stream.set_read_timeout(Some(timeout)).ok()?;
-        let n = stream.read(&mut buf[size..]).ok()?;
-        if n == 0 {
-            return None;
+// Mobile browsers may open speculative connections before sending the real GET.
+struct Incoming {
+    socket: TcpStream,
+    started: Instant,
+    bytes: Vec<u8>,
+}
+fn next_request(
+    listener: &TcpListener,
+    pending: &mut Vec<Incoming>,
+    running: &AtomicBool,
+) -> Option<(TcpStream, String)> {
+    while running.load(Ordering::Acquire) {
+        if pending.len() < 16 {
+            match listener.accept() {
+                Ok((socket, _)) => {
+                    if socket.set_nonblocking(true).is_ok() {
+                        pending.push(Incoming {
+                            socket,
+                            started: Instant::now(),
+                            bytes: Vec::with_capacity(1024),
+                        });
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => {
+                    running.store(false, Ordering::Release);
+                    return None;
+                }
+            }
         }
-        size += n;
-        if let Some(end) = buf[..size].windows(4).position(|x| x == b"\r\n\r\n") {
-            return String::from_utf8(buf[..end].to_vec()).ok();
+        let mut i = 0;
+        let mut buf = [0; 4096];
+        while i < pending.len() {
+            let entry = &mut pending[i];
+            if entry.started.elapsed() < Duration::from_secs(4) {
+                match entry.socket.read(&mut buf) {
+                    Ok(n) if n > 0 => {
+                        entry.bytes.extend_from_slice(&buf[..n]);
+                        if let Some(end) = entry.bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                            let mut done = pending.remove(i);
+                            done.bytes.truncate(end);
+                            if let Ok(request) = String::from_utf8(done.bytes) {
+                                return Some((done.socket, request));
+                            }
+                            continue;
+                        }
+                        if entry.bytes.len() < 16384 {
+                            i += 1;
+                            continue;
+                        }
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                        i += 1;
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+            pending.remove(i);
         }
+        std::thread::sleep(Duration::from_millis(15));
     }
     None
 }
@@ -260,6 +324,16 @@ impl Desk {
         let Some(remote) = &mut self.remote else {
             return;
         };
+        if !remote.running.load(Ordering::Acquire) {
+            self.remote = None;
+            self.status = "El mando se detuvo. Actívalo de nuevo.".into();
+            cx.notify();
+            return;
+        }
+        if !remote.page_opened && remote.page_requested.load(Ordering::Acquire) {
+            remote.page_opened = true;
+            cx.notify()
+        }
         if let Ok(call) = remote.calls.try_recv() {
             if call.sent.elapsed() < Duration::from_secs(2) {
                 let changed = !remote.connected();
@@ -358,6 +432,66 @@ impl Desk {
 mod tests {
     use super::{Duration, Ipv4Addr, Read, Remote, TcpStream, Write};
     #[::core::prelude::v1::test]
+    fn qr_includes_session_pin_only_in_fragment() {
+        assert_eq!(
+            super::pairing_url("192.168.1.9:5000", "12345678"),
+            "http://192.168.1.9:5000/#pin=12345678"
+        );
+    }
+    #[test]
+    #[ignore = "Requiere Node y jsqr del proyecto"]
+    fn decode_pairing_image() {
+        use std::process::{Command, Stdio};
+        let image = super::pairing_pixels("192.168.100.200:65535", "12345678");
+        let mut decoder = Command::new("node")
+            .args([
+                "-e",
+                r#"
+          const bytes=require('fs').readFileSync(0);
+          const side=Math.sqrt(bytes.length/4);
+          const qr=require('jsqr')(new Uint8ClampedArray(bytes),side,side);
+          process.stdout.write(qr.data);
+        "#,
+            ])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        decoder
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(image.as_raw())
+            .unwrap();
+        let decoded = decoder.wait_with_output().unwrap();
+        assert!(decoded.status.success());
+        assert_eq!(
+            decoded.stdout,
+            b"http://192.168.100.200:65535/#pin=12345678"
+        );
+    }
+    #[test]
+    fn mobile_page_while_preconnected() {
+        let r = Remote::bind(Ipv4Addr::LOCALHOST).unwrap();
+        let _idle = TcpStream::connect(&r.address).unwrap();
+        let mut browser = TcpStream::connect(&r.address).unwrap();
+        browser
+            .set_read_timeout(Some(Duration::from_secs(1)))
+            .unwrap();
+        write!(
+            browser,
+            "GET / HTTP/1.1\r\nHost: {}\r\nX-Test: {}\r\n\r\n",
+            r.address,
+            "a".repeat(5500)
+        )
+        .unwrap();
+        let mut body = String::new();
+        browser.read_to_string(&mut body).unwrap();
+        assert!(body.starts_with("HTTP/1.1 200") && body.contains("function scan()"));
+        assert!(r.page_requested.load(super::Ordering::Acquire));
+        assert!(!body.contains(&r.pin));
+    }
+    #[test]
     fn pin_and_commands() {
         assert_eq!(super::reference("43.3.16"), Some((43, 3, 16)));
         assert!(super::reference("67.1.1").is_none());

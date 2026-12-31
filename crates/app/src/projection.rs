@@ -32,9 +32,12 @@ pub struct Look {
     pub scale: i32,
     pub serif: bool,
     pub arial: bool,
+    pub text_font: Option<String>,
+    pub cite_font: Option<String>,
     pub bold: bool,
     pub left: bool,
     pub right: bool,
+    pub justify: bool,
     pub text_x: i32,
     pub text_y: i32,
     pub width: i32,
@@ -79,9 +82,12 @@ impl Default for Look {
             scale: 100,
             serif: true,
             arial: false,
+            text_font: None,
+            cite_font: None,
             bold: false,
             left: false,
             right: false,
+            justify: false,
             text_x: 50,
             text_y: 44,
             width: 84,
@@ -105,6 +111,19 @@ impl Default for Look {
     }
 }
 impl Look {
+    pub fn family(&self, cite: bool) -> &str {
+        // Older themes only stored the two switches for the verse.
+        if cite {
+            return self.cite_font.as_deref().unwrap_or("Segoe UI");
+        }
+        self.text_font.as_deref().unwrap_or(if self.arial {
+            "Arial"
+        } else if self.serif {
+            "Georgia"
+        } else {
+            "Segoe UI"
+        })
+    }
     pub fn reset_crop(&mut self) {
         self.zoom = 100;
         self.pan_x = 50;
@@ -139,8 +158,53 @@ pub struct Slide {
 fn origin(total: f32, extent: f32, center: i32) -> f32 {
     (total * center as f32 / 100. - extent / 2.).clamp(0., (total - extent).max(0.))
 }
+#[derive(Clone, Default)]
+pub struct Selection {
+    pub active: usize,
+    pub areas: std::rc::Rc<std::cell::Cell<[Option<Bounds<Pixels>>; 3]>>,
+}
+impl Selection {
+    fn record(&self, index: usize, area: Bounds<Pixels>, window: &mut Window) {
+        let mut areas = self.areas.get();
+        areas[index] = Some(area);
+        self.areas.set(areas);
+        if self.active == index {
+            window.paint_quad(outline(area, rgb(0x75dfff), BorderStyle::Solid));
+        }
+    }
+    pub fn hit(&self, p: Point<Pixels>) -> usize {
+        let areas = self.areas.get();
+        [self.active, 2, 1, 0]
+            .into_iter()
+            .find(|&i| {
+                areas
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .is_some_and(|b| b.contains(&p))
+            })
+            .unwrap_or(3)
+    }
+}
+
+fn extra_space(width: Pixels, used: Pixels, words: usize) -> Pixels {
+    if words < 2 {
+        px(0.)
+    } else {
+        (width - used).max(px(0.)) / (words - 1) as f32
+    }
+}
+
 impl Slide {
     pub fn frame(&self, width: Pixels, height: Pixels) -> Div {
+        self.editable_frame(width, height, None)
+    }
+    pub fn editable_frame(
+        &self,
+        width: Pixels,
+        height: Pixels,
+        selection: Option<Selection>,
+    ) -> Div {
         let l = &self.look;
         let empty = self.body.is_empty();
         let (a, b) = if empty {
@@ -220,6 +284,25 @@ impl Slide {
                 |_, _, _| (),
                 move |bounds, _, w, cx| {
                     let l = &look;
+                    if let Some(sel) = &selection {
+                        sel.areas.set([None; 3]);
+                        if l.line {
+                            let len = width * (l.rule_width as f32 / 100.);
+                            let h = (height * (l.thickness as f32 / 1000.)).max(px(12.));
+                            sel.record(
+                                2,
+                                Bounds::new(
+                                    bounds.origin
+                                        + point(
+                                            px(origin(width.into(), len.into(), l.rule_x)),
+                                            px(origin(height.into(), h.into(), l.rule_y)),
+                                        ),
+                                    size(len, h),
+                                ),
+                                w,
+                            );
+                        }
+                    }
                     let (reference, version) = title.rsplit_once("  ·  ").unwrap_or((&title, ""));
                     let caption = match (l.reference, l.translation) {
                         (true, true) => title.as_str(),
@@ -233,15 +316,7 @@ impl Slide {
                             continue;
                         }
                         let text: SharedString = content.into();
-                        let mut family = font(if cite {
-                            "Segoe UI"
-                        } else if l.arial {
-                            "Arial"
-                        } else if l.serif {
-                            "Georgia"
-                        } else {
-                            "Segoe UI"
-                        });
+                        let mut family = font(l.family(cite).to_owned());
                         if cite || l.bold {
                             family.weight = FontWeight::SEMIBOLD;
                             if l.bold && !cite {
@@ -260,7 +335,7 @@ impl Slide {
                         let sh = f32::from(bounds.size.height);
                         let align = if cite {
                             TextAlign::Center
-                        } else if l.left {
+                        } else if l.left || l.justify {
                             TextAlign::Left
                         } else if l.right {
                             TextAlign::Right
@@ -315,7 +390,10 @@ impl Slide {
                         } else {
                             (l.text_x, l.text_y)
                         };
-                        let left = if cite || (!l.left && !l.right && !content.contains('\n')) {
+                        let mut selected_width = width;
+                        let left = if cite
+                            || (!l.justify && !l.left && !l.right && !content.contains('\n'))
+                        {
                             let measured = w.text_system().shape_line(
                                 content.replace('\n', " ").into(),
                                 px(fs),
@@ -323,6 +401,7 @@ impl Slide {
                                 None,
                             );
                             let length = f32::from(measured.width).min(width);
+                            selected_width = length;
                             origin(sw, length, x) - (width - length) / 2.
                         } else {
                             origin(sw, width, x)
@@ -330,6 +409,16 @@ impl Slide {
                         let top = origin(sh, height, y);
                         let at = bounds.origin + point(px(left), px(top));
                         let line_height = px(fs * leading);
+                        if let Some(sel) = &selection {
+                            sel.record(
+                                cite as usize,
+                                Bounds::new(
+                                    at + point(px((width - selected_width) / 2.), px(0.)),
+                                    size(px(selected_width), px(height)),
+                                ),
+                                w,
+                            );
+                        }
                         let mut paint = |offset: Point<Pixels>, color: Hsla| {
                             run.color = color;
                             if let Ok(lines) = w.text_system().shape_text(
@@ -341,6 +430,70 @@ impl Slide {
                             ) {
                                 let mut pos = at + offset;
                                 for line in lines {
+                                    if !cite && l.justify {
+                                        // Reuse GPUI's wrap points so sizing, shadows and outlines agree.
+                                        let mut start = 0;
+                                        for end in line
+                                            .wrap_boundaries()
+                                            .iter()
+                                            .map(|b| line.runs()[b.run_ix].glyphs[b.glyph_ix].index)
+                                            .chain([line.text.len()])
+                                        {
+                                            let part = line.text[start..end].trim_end();
+                                            let mut word_run = run.clone();
+                                            let words: Vec<_> = part
+                                                .split_whitespace()
+                                                .map(|word| {
+                                                    word_run.len = word.len();
+                                                    w.text_system().shape_line(
+                                                        word.to_owned().into(),
+                                                        px(fs),
+                                                        std::slice::from_ref(&word_run),
+                                                        None,
+                                                    )
+                                                })
+                                                .collect();
+                                            if end == line.text.len() || words.len() < 2 {
+                                                if !part.is_empty() {
+                                                    word_run.len = part.len();
+                                                    let last = w.text_system().shape_line(
+                                                        part.to_owned().into(),
+                                                        px(fs),
+                                                        std::slice::from_ref(&word_run),
+                                                        None,
+                                                    );
+                                                    let _ = last.paint(
+                                                        pos,
+                                                        line_height,
+                                                        TextAlign::Left,
+                                                        None,
+                                                        w,
+                                                        cx,
+                                                    );
+                                                }
+                                            } else {
+                                                let used = words
+                                                    .iter()
+                                                    .fold(px(0.), |x, word| x + word.width);
+                                                let gap = extra_space(px(width), used, words.len());
+                                                let mut at = pos;
+                                                for word in words {
+                                                    let _ = word.paint(
+                                                        at,
+                                                        line_height,
+                                                        TextAlign::Left,
+                                                        None,
+                                                        w,
+                                                        cx,
+                                                    );
+                                                    at.x += word.width + gap;
+                                                }
+                                            }
+                                            pos.y += line_height;
+                                            start = end;
+                                        }
+                                        continue;
+                                    }
                                     let _ = line.paint(pos, line_height, align, None, w, cx);
                                     pos.y += line.size(line_height).height;
                                 }
@@ -371,7 +524,34 @@ impl Slide {
 }
 #[cfg(test)]
 mod tests {
-    use super::{Look, origin};
+    use super::{Bounds, Look, Selection, extra_space, origin, point, px, size};
+    #[test]
+    fn justified_spacing_and_persistence() {
+        assert_eq!(extra_space(px(100.), px(70.), 4), px(10.));
+        assert_eq!(extra_space(px(50.), px(70.), 2), px(0.));
+        assert_eq!(extra_space(px(50.), px(20.), 1), px(0.));
+        let mut style: Look = serde_json::from_str("{}").unwrap();
+        assert!(!style.justify);
+        style.justify = true;
+        assert!(
+            serde_json::from_str::<Look>(&serde_json::to_string(&style).unwrap())
+                .unwrap()
+                .justify
+        );
+    }
+    #[test]
+    fn pick_visible_layers() {
+        let mut s = Selection::default();
+        let area = |y| Some(Bounds::new(point(px(10.), px(y)), size(px(50.), px(10.))));
+        s.areas.set([area(10.), area(40.), area(30.)]);
+        for (y, index) in [(15., 0), (35., 2), (45., 1), (80., 3)] {
+            assert_eq!(s.hit(point(px(25.), px(y))), index);
+        }
+        s.areas.set([area(10.), None, area(10.)]);
+        s.active = 2;
+        assert_eq!(s.hit(point(px(25.), px(15.))), 2);
+        assert_eq!(s.hit(point(px(25.), px(45.))), 3);
+    }
     #[test]
     fn anchors_and_crop() {
         let mut l = Look {
@@ -385,6 +565,18 @@ mod tests {
         l.pan_x = 100;
         assert_eq!(l.crop(1600., 900.), (-200., -450., 1800., 1800.));
         assert_eq!(origin(900., 200., 100), 700.);
+    }
+    #[test]
+    fn windows_font_choices_and_old_themes() {
+        let mut look: Look = serde_json::from_str(r#"{"arial":true}"#).unwrap();
+        assert_eq!(look.family(false), "Arial");
+        assert_eq!(look.family(true), "Segoe UI");
+        look.text_font = Some("Times New Roman".into());
+        look.cite_font = Some("Cascadia Mono".into());
+        let restored: Look = serde_json::from_slice(&serde_json::to_vec(&look).unwrap()).unwrap();
+        assert_eq!(restored.family(false), "Times New Roman");
+        assert_eq!(restored.family(true), "Cascadia Mono");
+        assert_eq!(Look::default().family(false), "Georgia");
     }
     #[test]
     fn legacy_and_roundtrip() {

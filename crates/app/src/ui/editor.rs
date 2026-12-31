@@ -1,4 +1,6 @@
 use super::*;
+mod fonts;
+use fonts::FontPicker;
 use std::{cell::Cell, rc::Rc};
 type Field = fn(&mut Look) -> &mut i32;
 type Color = fn(&mut Look) -> &mut u32;
@@ -9,11 +11,13 @@ enum Drag {
 pub(crate) struct Editor {
     pub(crate) look: Look,
     tab: usize,
+    rulers: bool,
     drag: Option<Drag>,
     name: String,
     typing: bool,
     theme: Option<usize>,
     passage: Pick,
+    fonts: Option<FontPicker>,
 }
 impl Editor {
     pub(crate) fn adjusting_filters(&self) -> bool {
@@ -66,6 +70,51 @@ impl Editor {
         }
     }
 }
+fn ruler(horizontal: bool, length: Pixels, value: i32) -> Div {
+    let mut rail = div()
+        .absolute()
+        .text_color(tone(MUTED))
+        .text_size(px(10.))
+        .line_height(px(12.));
+    rail = if horizontal {
+        rail.left(px(28.)).top_0().w(length).h(px(24.))
+    } else {
+        rail.top(px(24.)).left_0().h(length).w(px(28.))
+    };
+    for n in 0..=50 {
+        let offset = length * (n as f32 / 50.);
+        let major = n % 5 == 0;
+        let tick = px(if major { 8. } else { 4. });
+        let mark = div()
+            .absolute()
+            .bg(tone(if n == 25 { BLUE } else { MUTED }));
+        rail = rail.child(if horizontal {
+            mark.left(offset).bottom_0().w_px().h(tick)
+        } else {
+            mark.top(offset).right_0().h_px().w(tick)
+        });
+        if major && (length > px(205.) || n % 10 == 0) {
+            let label = div()
+                .absolute()
+                .w(px(20.))
+                .text_center()
+                .child((n * 2).to_string());
+            rail = rail.child(if horizontal {
+                label.left(offset - px(10.)).top_0()
+            } else {
+                label.top(offset - px(6.)).left_0()
+            });
+        }
+    }
+    let marker = div().absolute().bg(tone(BLUE));
+    let offset = length * (value as f32 / 100.) - px(1.);
+    rail.child(if horizontal {
+        marker.left(offset).bottom_0().w(px(2.)).h(px(11.))
+    } else {
+        marker.top(offset).right_0().h(px(2.)).w(px(11.))
+    })
+}
+
 fn slider(
     cx: &Context<Desk>,
     look: &Look,
@@ -195,7 +244,7 @@ fn colors(cx: &Context<Desk>, l: &Look, label: &'static str, field: Color) -> St
                 )
                 .child(format!("#{current:06X}"))
                 .child(
-                    btn(cx, "Pegar HEX", false, move |d, cx| {
+                    tool(cx, '\u{e77f}', "Pegar color HEX", false, move |d, cx| {
                         let s = cx
                             .read_from_clipboard()
                             .and_then(|x| x.text())
@@ -231,14 +280,21 @@ impl Desk {
         self.editor = Some(Editor {
             look: self.prefs.style.clone(),
             tab: 0,
+            rulers: true,
             drag: None,
             name: String::new(),
             typing: false,
             theme: None,
             passage: Pick::Text(self.bible, self.verse, self.span),
+            fonts: None,
         })
     }
     pub(super) fn editor_key(&mut self, k: &Keystroke, cx: &mut Context<Self>) {
+        if self.editor.as_ref().is_some_and(|e| e.fonts.is_some()) {
+            self.font_key(k, cx);
+            cx.notify();
+            return;
+        }
         if k.key == "escape" {
             self.editor = None;
             cx.notify();
@@ -291,6 +347,9 @@ impl Desk {
         }
         let p = ed.passage;
         self.prefs.style = ed.look.clone();
+        if let Some(picker) = &ed.fonts {
+            picker.preview(&mut self.prefs.style);
+        }
         self.status.clear();
         self.save();
         if !self.status.is_empty() {
@@ -373,7 +432,7 @@ impl Desk {
                         .min_w_0()
                         .truncate(),
                     )
-                    .child(btn(cx, "Quitar", false, move |d, _| {
+                    .child(tool(cx, '\u{e74d}', "Eliminar tema", false, move |d, _| {
                         d.prefs.themes.remove(i);
                         d.editor.as_mut().unwrap().theme = None;
                         d.save()
@@ -398,15 +457,15 @@ impl Desk {
                 .child(range("Vertical", y, 0, 100, "%"))
                 .child(
                     row()
-                        .child(btn(cx, "Arriba", false, move |d, _| {
+                        .child(tool(cx, '\u{e70e}', "Arriba", false, move |d, _| {
                             *y(&mut d.editor.as_mut().unwrap().look) = 15
                         }))
-                        .child(btn(cx, "Centro", false, move |d, _| {
+                        .child(tool(cx, '\u{e81e}', "Centro", false, move |d, _| {
                             let l = &mut d.editor.as_mut().unwrap().look;
                             *x(l) = 50;
                             *y(l) = 50
                         }))
-                        .child(btn(cx, "Abajo", false, move |d, _| {
+                        .child(tool(cx, '\u{e70d}', "Abajo", false, move |d, _| {
                             *y(&mut d.editor.as_mut().unwrap().look) = 85
                         })),
                 )
@@ -414,39 +473,59 @@ impl Desk {
         }
         match e.tab {
             0 => panel
-                .child(caption("VERSÍCULO").text_color(tone(GOLD)))
-                .child(
-                    row()
-                        .flex_wrap()
-                        .child(option(cx, "Georgia", l.serif, |l| {
-                            l.serif = true;
-                            l.arial = false
-                        }))
-                        .child(option(cx, "Segoe UI", !l.serif && !l.arial, |l| {
-                            l.serif = false;
-                            l.arial = false
-                        }))
-                        .child(option(cx, "Arial", l.arial, |l| {
-                            l.serif = false;
-                            l.arial = true
-                        }))
-                        .child(option(cx, "Negrita", l.bold, |l| l.bold ^= true)),
-                )
-                .child(
-                    row()
-                        .child(option(cx, "Izquierda", l.left, |l| {
-                            l.left = true;
-                            l.right = false
-                        }))
-                        .child(option(cx, "Centrado", !l.left && !l.right, |l| {
-                            l.left = false;
-                            l.right = false
-                        }))
-                        .child(option(cx, "Derecha", l.right, |l| {
-                            l.right = true;
-                            l.left = false
-                        })),
-                )
+                .child(row().child(self.font_button(e, cx)).child(tool(
+                    cx,
+                    '\u{e8dd}',
+                    "Negrita",
+                    l.bold,
+                    |d, _| d.editor.as_mut().unwrap().look.bold ^= true,
+                )))
+                .child({
+                    let mut bar = row();
+                    for (i, name) in ["Izquierda", "Centrado", "Derecha", "Justificado"]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let active = if l.justify {
+                            3
+                        } else if l.left {
+                            0
+                        } else if l.right {
+                            2
+                        } else {
+                            1
+                        };
+                        let mut glyph = col().gap(px(3.)).w(px(18.));
+                        glyph = match i {
+                            1 => glyph.items_center(),
+                            2 => glyph.items_end(),
+                            _ => glyph.items_start(),
+                        };
+                        for n in 0..4 {
+                            glyph = glyph.child(
+                                div()
+                                    .h(px(2.))
+                                    .rounded_full()
+                                    .w(px(if n == 3 || (n == 1 && i != 3) {
+                                        12.
+                                    } else {
+                                        18.
+                                    }))
+                                    .bg(tone(if active == i { BLUE } else { INK })),
+                            );
+                        }
+                        bar = bar.child(
+                            tool_button(cx, name, active == i, move |d, _| {
+                                let l = &mut d.editor.as_mut().unwrap().look;
+                                l.left = i == 0;
+                                l.right = i == 2;
+                                l.justify = i == 3;
+                            })
+                            .child(glyph),
+                        );
+                    }
+                    bar
+                })
                 .child(range("Tamaño", |l| &mut l.scale, 25, 200, "%"))
                 .child(range("Ancho", |l| &mut l.width, 20, 100, "%"))
                 .child(range("Interlineado", |l| &mut l.leading, 100, 200, "%"))
@@ -454,6 +533,7 @@ impl Desk {
                 .child(range("Contorno", |l| &mut l.outline, 0, 4, ""))
                 .child(colors(cx, l, "Color del texto", |l| &mut l.ink)),
             1 => panel
+                .child(self.font_button(e, cx))
                 .child(
                     row()
                         .flex_wrap()
@@ -550,6 +630,9 @@ impl Desk {
         let e = self.editor.as_ref().unwrap();
         let mut slide = self.slide(e.passage);
         slide.look = e.look.clone();
+        if let Some(picker) = &e.fonts {
+            picker.preview(&mut slide.look);
+        }
         slide.motion = self.video_frame(&e.look);
         if e.adjusting_filters() && slide.motion.is_none() && e.look.filtered() {
             slide.motion = self
@@ -558,8 +641,8 @@ impl Desk {
                 .find(|(k, _)| Some(&k.0) == e.look.image.as_ref())
                 .and_then(|(_, s)| s.current())
         }
-        let width = (size.width - px(466.))
-            .min((size.height - px(248.)) * 1.777778)
+        let width = (size.width - px(496.))
+            .min((size.height - px(if self.player.is_some() { 326. } else { 276. })) * 1.777778)
             .max(px(250.));
         let height = width * 0.5625;
         let mut tabs = row().flex_wrap();
@@ -567,13 +650,31 @@ impl Desk {
             .into_iter()
             .enumerate()
         {
-            tabs = tabs.child(btn(cx, label, e.tab == i, move |d, _| {
-                let e = d.editor.as_mut().unwrap();
-                e.tab = i;
-                e.typing = i == 4;
-                d.status.clear()
-            }))
+            tabs = tabs.child(tool(
+                cx,
+                ['\u{e8d2}', '\u{e8a5}', '\u{e738}', '\u{eb9f}', '\u{e790}'][i],
+                label,
+                e.tab == i,
+                move |d, _| {
+                    let e = d.editor.as_mut().unwrap();
+                    e.tab = i;
+                    e.fonts = None;
+                    e.typing = i == 4;
+                    d.status.clear()
+                },
+            ))
         }
+        let selection = Selection {
+            active: e.tab,
+            ..Default::default()
+        };
+        let hits = selection.clone();
+        let (x, y) = match e.tab {
+            1 => (e.look.cite_x, e.look.cite_y),
+            2 => (e.look.rule_x, e.look.rule_y),
+            3 => (e.look.pan_x, e.look.pan_y),
+            _ => (e.look.text_x, e.look.text_y),
+        };
         let preview = div()
             .id("preview")
             .relative()
@@ -581,28 +682,94 @@ impl Desk {
             .w(width)
             .h(height)
             .overflow_hidden()
-            .when(e.tab < 4, |s| s.cursor_move())
-            .child(slide.frame(width, height))
+            .cursor_move()
+            .child(slide.editable_frame(width, height, Some(selection)))
+            .when(
+                e.rulers && e.tab < 3 && matches!(e.drag, Some(Drag::Move(..))),
+                |s| {
+                    s.child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(relative(x as f32 / 100.))
+                            .w_px()
+                            .h_full()
+                            .bg(rgba(0x75dfffaa)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top(relative(y as f32 / 100.))
+                            .h_px()
+                            .w_full()
+                            .bg(rgba(0x75dfffaa)),
+                    )
+                },
+            )
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |d, event: &MouseDownEvent, _, _| {
+                cx.listener(move |d, event: &MouseDownEvent, _, cx| {
                     let e = d.editor.as_mut().unwrap();
-                    if e.tab == 4 {
-                        return;
-                    }
+                    e.tab = hits.hit(event.position);
+                    e.fonts = None;
+                    e.typing = false;
+                    let tab = e.tab;
                     let (x, y) = e.coordinates();
-                    e.drag = Some(Drag::Move(
-                        event.position,
-                        *x,
-                        *y,
-                        gpui::size(width, height),
-                    ))
+                    // Start at the visible center even if a preset pushed the block against an edge.
+                    let (a, b) = if let Some(Some(area)) = hits.areas.get().get(tab) {
+                        let anchor = |value: i32, extent: Pixels, total: Pixels| {
+                            let half = (extent / total * 50.).min(50.);
+                            (value as f32).clamp(half, 100. - half).round() as i32
+                        };
+                        (
+                            anchor(*x, area.size.width, width),
+                            anchor(*y, area.size.height, height),
+                        )
+                    } else {
+                        (*x, *y)
+                    };
+                    e.drag = Some(Drag::Move(event.position, a, b, gpui::size(width, height)));
+                    cx.notify()
                 }),
             );
-        let main=col().flex_1().min_w_0().h_full().p_4().items_center().justify_center()
- .child(row().w(width).justify_between().child(caption("VISTA PREVIA   /   16 : 9")).child(caption(slide.title.clone())))
- .child(preview).child(caption(match e.tab{0=>"Arrastra para mover el versículo. Ajusta el ancho para dejar espacio a los lados.",1=>"Arrastra para colocar la cita y la versión.",2=>"Arrastra para mover la línea divisoria.",3=>"Arrastra la imagen o el video para cambiar el encuadre.",_=>"Carga un tema para previsualizarlo antes de aplicarlo."}))
- .child(caption("Los cambios en la vista previa no modifican la salida en vivo."));
+        let board = div()
+            .relative()
+            .flex_none()
+            .w(width + px(28.))
+            .h(height + px(24.))
+            .pl(px(28.))
+            .pt(px(24.))
+            .when(e.rulers, |s| {
+                s.child(ruler(true, width, x))
+                    .child(ruler(false, height, y))
+            })
+            .child(preview);
+        let main = col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .p_4()
+            .items_center()
+            .justify_center()
+            .child(
+                row()
+                    .w(width)
+                    .child(caption(slide.title.clone()).truncate().flex_1())
+                    .child(caption(format!("X {x}%   Y {y}%")))
+                    .child(tool(
+                        cx,
+                        '\u{e8a9}',
+                        "Mostrar u ocultar reglas",
+                        e.rulers,
+                        |d, _| d.editor.as_mut().unwrap().rulers ^= true,
+                    )),
+            )
+            .child(board)
+            .child(caption(
+                "Arrastra un elemento para moverlo. Usa las flechas para ajustar su posición.",
+            ))
+            .child(caption("Las guías solo aparecen en esta vista previa."));
         let controls = col()
             .bg(tone(WHITE))
             .w(px(414.))
@@ -611,15 +778,26 @@ impl Desk {
             .p_4()
             .border_l_1()
             .border_color(tone(LINE))
-            .child(tabs)
-            .child(
+            .child(row().justify_between().child(tabs).child(caption(
+                [
+                    "Versículo",
+                    "Cita y versión",
+                    "Separador",
+                    "Fondo",
+                    "Mis temas",
+                ][e.tab],
+            )))
+            .child(if let Some(picker) = &e.fonts {
+                self.font_list(picker, cx).into_any_element()
+            } else {
                 div()
                     .flex_1()
                     .min_h_0()
                     .id(("panel", e.tab))
                     .overflow_y_scroll()
-                    .child(self.tools(e, cx)),
-            );
+                    .child(self.tools(e, cx))
+                    .into_any_element()
+            });
         col()
             .size_full()
             .gap_0()
@@ -643,7 +821,8 @@ impl Desk {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|d, _, _, _| {
+                cx.listener(|d, _, _, cx| {
+                    cx.notify();
                     if let Some(ed) = &mut d.editor {
                         ed.drag = None
                     }
@@ -660,11 +839,21 @@ impl Desk {
                     .child(icon('\u{e790}').text_color(tone(BLUE)))
                     .child(heading("Diseño de versículos"))
                     .child(div().flex_1())
-                    .child(btn(cx, "Restablecer", false, |d, _| {
-                        d.editor.as_mut().unwrap().look = Look::default()
+                    .child(tool(
+                        cx,
+                        '\u{e72c}',
+                        "Restablecer diseño",
+                        false,
+                        |d, _| {
+                            let e = d.editor.as_mut().unwrap();
+                            e.fonts = None;
+                            e.look = Look::default();
+                        },
+                    ))
+                    .child(tool(cx, '\u{e711}', "Cancelar · Esc", false, |d, _| {
+                        d.editor = None
                     }))
-                    .child(btn(cx, "Cancelar", false, |d, _| d.editor = None))
-                    .child(btn(cx, "Guardar", false, |d, cx| {
+                    .child(tool(cx, '\u{e74e}', "Guardar diseño", false, |d, cx| {
                         d.commit_editor(false, cx)
                     }))
                     .child(primary(btn(cx, "Guardar y proyectar", true, |d, cx| {

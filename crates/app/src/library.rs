@@ -31,6 +31,7 @@ pub struct Preferences {
     pub imports: Vec<PathBuf>,
     pub style: Look,
     pub dark: u8,
+    pub open_hymns: bool,
     pub zoom: i32,
     pub base_fit: bool,
     pub extra_videos: std::collections::BTreeMap<usize, PathBuf>,
@@ -44,7 +45,10 @@ impl Preferences {
         let mut prefs: Self = std::fs::read(media_config().with_file_name("consola.json"))
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+            .unwrap_or_else(|| Self {
+                dark: 2,
+                ..Self::default()
+            });
         prefs.style.scale = prefs.style.scale.clamp(25, 200);
         if let Some(path) = prefs.style.image.as_ref().filter(|_| !prefs.style.video)
             && let Some(ar) = backdrop::inspect(path, false)

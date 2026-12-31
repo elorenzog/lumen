@@ -16,5 +16,11 @@ function Invoke-LumenWix([string]$Tool,[string]$Options){
 Invoke-LumenWix candle '-nologo -arch x64 -out target\lumen.wixobj target\lumen.wxs'
 Invoke-LumenWix light "-nologo -sval -spdb -ext WixUIExtension -cultures:es-es -out release\LUMEN-$version-x64.msi target\lumen.wixobj"
 $exe=Get-Item release\LUMEN-$version-x64.msi
+if ($env:TAURI_SIGNING_PRIVATE_KEY -or $env:TAURI_SIGNING_PRIVATE_KEY_PATH) {
+    & node_modules\.bin\tauri.cmd signer sign --app-version $version $exe.FullName
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudo firmar el MSI de Lumen' }
+} else {
+    Write-Warning 'MSI para instalación manual. Para publicar una actualización automática, firma el MSI y adjunta también su .sig.'
+}
 (Get-FileHash $exe.FullName).Hash+'  '+$exe.Name | Set-Content release\LUMEN-SHA256.txt -Encoding ascii
 $exe|Select-Object FullName,Length

@@ -1,5 +1,15 @@
 # Cambios de LUMEN
 
+## 1.0.2
+
+- Lumen estrena menú lateral, iconos de Windows y configuración por pestañas con temas claro, oscuro y del sistema.
+- El editor de versículos permite mover elementos con el ratón, usar reglas, justificar el texto y elegir fuentes de Windows por separado para el pasaje y la cita.
+- El himnario muestra una lista más amplia y el reproductor permite avanzar o retroceder con el ratón.
+- El control remoto incluye la vinculación automática mediante QR y admite el acceso manual con PIN.
+- En Configuración → Acerca de puedes consultar las actualizaciones, el registro de diagnóstico y los créditos. Las nuevas versiones firmadas permiten descargar, instalar y reiniciar desde la aplicación.
+
+Para actualizar desde la versión 1.0.1, cierra Lumen y ejecuta el instalador MSI para Windows x64.
+
 ## 0.9.2
 
 - Pantalla base personalizable y ajuste de la posición del indicador animado de carga de himnos.

@@ -197,6 +197,8 @@ struct Desk {
     prefs: Preferences,
     updates: updates::Updates,
     section: usize,
+    settings_tab: usize,
+    hide_monitor: bool,
     selector: u8,
     library_filter: ui::LibraryFilter,
     compare: Option<usize>,
@@ -230,6 +232,8 @@ struct Desk {
     paused: bool,
     track: i32,
     volume: i32,
+    scrub: Option<ui::Scrub>,
+    audible_volume: i32,
     time: i64,
     length: i64,
     actual: i32,
@@ -278,17 +282,34 @@ impl Desk {
             }
         })
         .detach();
+        let open_hymns = prefs.open_hymns && !*SIMULATION;
+        let update_failed = std::env::args().any(|a| a == "--update-failed");
+        let start_remote = std::env::args().any(|a| a == "--remote");
+        let mut status = String::new();
+        let remote = if *SIMULATION && std::env::args().any(|s| s == "--test-console") {
+            remote::Remote::rehearsal().ok()
+        } else if start_remote {
+            remote::Remote::start()
+                .map_err(|e| status = e.to_string())
+                .ok()
+        } else {
+            None
+        };
         Self {
-            remote: if *SIMULATION && std::env::args().any(|s| s == "--test-console") {
-                remote::Remote::rehearsal().ok()
-            } else {
-                None
-            },
+            remote,
             editor: None,
             streams: Default::default(),
             prefs,
             updates: Default::default(),
-            section: 0,
+            settings_tab: if update_failed { 5 } else { 0 },
+            hide_monitor: false,
+            section: if update_failed {
+                6
+            } else if start_remote {
+                5
+            } else {
+                0
+            },
             selector: 0,
             library_filter: Default::default(),
             compare: None,
@@ -309,7 +330,7 @@ impl Desk {
             verse: 0,
             span: 1,
             song: 0,
-            music: false,
+            music: open_hymns,
             query: String::new(),
             hits: vec![],
             page: 0,
@@ -326,10 +347,12 @@ impl Desk {
             track: 1,
             volume: if *SIMULATION { 0 } else { 80 },
             start_rehearsal: *SIMULATION,
+            scrub: None,
+            audible_volume: 70,
             time: 0,
             length: 0,
             actual: 0,
-            status: String::new(),
+            status,
 
             queue: vec![],
             smoke: std::env::args().any(|s| s == "--smoke"),
@@ -533,6 +556,7 @@ impl Desk {
         let worker = self.player.take().map(Player::shutdown);
         self.live = None;
         self.paused = false;
+        self.scrub = None;
         self.time = 0;
         self.length = 0;
         self.actual = 0;
@@ -620,9 +644,9 @@ impl Desk {
                 titlebar: Some(TitlebarOptions {
                     title: Some(
                         if *SIMULATION {
-                            "LUMEN · Pantalla externa simulada 16:9"
+                            "Lumen · Pantalla externa simulada 16:9"
                         } else {
-                            "LUMEN · Proyección"
+                            "Lumen · Proyección"
                         }
                         .into(),
                     ),
@@ -911,7 +935,7 @@ fn main() {
                     )))
                 }),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("LUMEN · Biblia e Himnario Adventista".into()),
+                    title: Some("Lumen".into()),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -919,7 +943,7 @@ fn main() {
             |w, cx| cx.new(|cx| Desk::new(w, cx)),
         );
         cx.spawn(async move |cx| {
-            let main = main.await.expect("Ventana de LUMEN");
+            let main = main.await.expect("Ventana de Lumen");
             cx.update(|cx| {
                 cx.on_window_closed(move |cx, id| {
                     if id == main.window_id() {

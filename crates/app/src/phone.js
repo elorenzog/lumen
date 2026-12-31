@@ -90,7 +90,10 @@ function update(s){
   text('status',!s.open?'Pantalla cerrada':s.video?s.paused?'Pausado':'Reproduciendo':'En pantalla')
   $('video').hidden=$('pause').hidden=!s.video
   $('stop').hidden=!s.open
-  text('pause',s.paused?'Reanudar':'Pausar')
+  const pause=$('pause')
+  pause.title=s.paused?'Reanudar':'Pausar'
+  pause.setAttribute('aria-label',pause.title)
+  pause.querySelector('path').setAttribute('d',s.paused?'M7 4L20 12 7 20Z':'M8 5V19M16 5V19')
   text('black',s.cover===false?'Mostrar pantalla':'Pantalla negra')
   text('base',s.cover===true?'Restaurar':'Pantalla base')
   text('clock',clock(s.time)+' / '+clock(s.length))
@@ -117,17 +120,37 @@ async function load(){
   $('song').hidden=true
   filterSongs()
 }
-$('login').onsubmit=e=>{
-  e.preventDefault()
-  run(async()=>{
-    pin=$('pin').value
-    await sync()
-    await load()
+function pair(code){
+  return run(async()=>{
+    pin=code
     $('pin').value=''
-    $('pair').hidden=true
-    $('desk').hidden=false
+    $('login').querySelector('button').disabled=true
+    text('connection','Vinculando…')
+    try{
+      await sync()
+      await load()
+      $('pair').hidden=true
+      $('desk').hidden=false
+    }catch(error){
+      logout()
+      throw error
+    }finally{
+      $('login').querySelector('button').disabled=false
+    }
   })
 }
+$('login').onsubmit=e=>{
+  e.preventDefault()
+  pair($('pin').value)
+}
+function scan(){
+  if(!location.hash.startsWith('#pin='))return
+  const code=location.hash.slice(5)
+  history.replaceState(null,'',location.pathname)
+  if(/^[0-9]{8}$/.test(code) && $('desk').hidden)pair(code)
+}
+window.addEventListener('hashchange',scan)
+scan()
 $('retry').onclick=()=>run(sync)
 $('refresh').onclick=()=>run(async()=>{await sync();await load()})
 $('logout').onclick=logout

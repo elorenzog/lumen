@@ -2,7 +2,7 @@
 <html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#111d32"><link rel="icon" href="data:,">
-<title>LUMEN · Control remoto</title>
+<title>Lumen · Control remoto</title>
 <style>
 /*tokens*/
 *{box-sizing:border-box}body,h1,h2,h3,p{margin:0}
@@ -32,24 +32,39 @@ input[type=range]{width:100%;margin:0;accent-color:#efd097;touch-action:pan-y}
 #songList{max-height:280px}.remote-result{overflow-wrap:anywhere}.remote-result.selected{color:var(--accent)}
 #clock{font-variant-numeric:tabular-nums}.remote-selection{overflow-wrap:anywhere}
 @media(max-width:360px){.remote-header{gap:4px;padding:12px}.remote-header>div{gap:6px}.remote-connection{font-size:11px}.remote-fields{gap:8px}.remote-card{padding:14px}}
+.remote-live .remote-transport{gap:8px;margin:12px 0}
+.remote-live button{background:#ffffff12;border-color:#ffffff30;color:white}
+.remote-live button:active,.remote-live button[aria-pressed=true],.playback #pause{color:var(--projection);background:var(--gold)}
+.playback button{display:grid;place-items:center;padding:0;min-width:44px}
+.playback svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.playback #stop{color:#ffbdbd}
+.remote-live #clock{font-size:14px;text-align:center}
+.remote-live details{border-top:1px solid #ffffff24;padding-top:4px}
+.remote-live #body{max-height:8em}
+.remote-program li>div{overflow-wrap:anywhere}
 </style></head>
 <body class="remote-body"><div id="app">
-<header class="remote-header"><div><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 6v8M20 26v8M6 20h8M26 20h8M10 10l6 6M24 24l6 6M10 30l6-6M24 16l6-6" stroke="currentColor" stroke-width="1.4"/><path d="M20 13l4 7-4 7-4-7 4-7Z" fill="currentColor"/></svg></span><span>LUMEN<small>CONTROL REMOTO</small></span></div><span class="remote-connection" id="connection">Sin vincular</span></header>
+<header class="remote-header"><div><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 6v8M20 26v8M6 20h8M26 20h8M10 10l6 6M24 24l6 6M10 30l6-6M24 16l6-6" stroke="currentColor" stroke-width="1.4"/><path d="M20 13l4 7-4 7-4-7 4-7Z" fill="currentColor"/></svg></span><span>Lumen<small>CONTROL REMOTO</small></span></div><span class="remote-connection" id="connection">Sin vincular</span></header>
 <main class="remote-shell">
 <p role="alert" id="notice"></p>
 <section class="remote-card remote-pair" id="pair">
-<div class="overline">TU ESPACIO DE ADORACIÓN</div><h1>Controla cada momento.</h1>
-<p class="muted">Vincula este teléfono con la computadora de LUMEN.</p>
+<h1>Vincular teléfono</h1>
+<p class="muted">Escanea el QR en Remoto para conectarte automáticamente o introduce el PIN de la computadora.</p>
 <form id="login"><label for="pin">PIN de 8 dígitos</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="one-time-code" placeholder="00000000"><button class="primary">Vincular teléfono</button></form>
-<p class="small-note">Busca el PIN en Remoto en la computadora. Ambos dispositivos deben estar en la misma red privada.</p>
+<p class="small-note">Ambos dispositivos deben estar en la misma red privada.</p>
 </section>
 <div id="desk" hidden>
 <button id="retry" hidden>Reintentar conexión</button>
 <fieldset class="remote-control-fieldset" id="controls">
 <section class="remote-card remote-live">
-<div class="remote-live-heading"><span class="overline">SALIDA DE LUMEN</span><span id="status"></span></div>
+<div class="remote-live-heading"><span class="overline">SALIDA DE Lumen</span><span id="status"></span></div>
 <h2 id="title"></h2><p class="remote-live-text" id="body"></p>
-<div class="remote-transport"><button data-c="prev">‹ Anterior</button><button data-c="next">Siguiente ›</button><button data-c="pause" id="pause">Pausar</button><button data-c="stop" id="stop">Detener</button></div>
+<div class="remote-transport playback">
+<button data-c="prev" id="prev" aria-label="Anterior" title="Anterior"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5V19M19 5L8 12 19 19Z"/></svg></button>
+<button data-c="pause" id="pause" aria-label="Pausar" title="Pausar"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5V19M16 5V19"/></svg></button>
+<button data-c="next" id="next" aria-label="Siguiente" title="Siguiente"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 5V19M5 5L16 12 5 19Z"/></svg></button>
+<button data-c="stop" id="stop" aria-label="Detener" title="Detener"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 5H19V19H5Z"/></svg></button>
+</div>
 <div id="video" hidden>
 <div class="remote-transport"><button data-c="voice">Cantado</button><button data-c="music">Instrumental</button></div>
 <div id="clock"></div><div class="remote-transport"><button data-c="back">−10 s</button><button id="seek">Cambiar posición</button><button data-c="forward">+10 s</button></div>
@@ -57,7 +72,7 @@ input[type=range]{width:100%;margin:0;accent-color:#efd097;touch-action:pan-y}
 </div>
 <div class="remote-transport"><button data-c="black" id="black">Pantalla negra</button><button data-c="base" id="base">Pantalla base</button><button data-c="project">Proyectar selección de la PC</button></div>
 <label for="volume">Volumen · <output id="level"></output></label><input id="volume" type="range" min="0" max="100" step="5">
-<details><summary>Pantalla de salida</summary><label for="display">Pantalla designada</label><select id="display"></select><div class="remote-transport"><button id="open">Abrir pantalla</button><button data-c="stop">Cerrar pantalla</button></div></details>
+<details><summary>Pantalla de salida</summary><label for="display">Pantalla designada</label><select id="display"></select><div class="remote-transport"><button id="open">Abrir pantalla</button></div></details>
 </section>
 <nav class="remote-tabs" aria-label="Contenido"><button data-tab="bible" aria-pressed="true">Biblia</button><button data-tab="songs">Himnario</button><button data-tab="program">Programa</button></nav>
 <section class="remote-card" id="bible"><div class="overline">PREPARAR PASAJE</div><h2>Biblia</h2>
@@ -76,6 +91,6 @@ input[type=range]{width:100%;margin:0;accent-color:#efd097;touch-action:pan-y}
 </section>
 <section class="remote-card" id="program" hidden><div class="overline">CADA MOMENTO PREPARADO</div><h2>Programa del culto</h2><p class="small-note">El programa se prepara en la computadora.</p><ol class="remote-program" id="queue"></ol></section>
 </fieldset>
-<footer class="remote-footer"><button id="refresh">Actualizar catálogo</button><button id="logout">Desvincular teléfono</button><p>La Palabra que ilumina, la alabanza que inspira.</p></footer>
+<footer class="remote-footer"><button id="refresh">Actualizar catálogo</button><button id="logout">Desvincular teléfono</button></footer>
 </div></main></div>
 <script>/*client*/</script></body></html>
