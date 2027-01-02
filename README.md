@@ -2,80 +2,316 @@
   <img src="docs/assets/github-banner.png" alt="Lumen — Biblia e Himnario Adventista para proyectar en el culto. Vista de Génesis 1 en Windows x64." width="100%" />
 </p>
 
-Versión nativa para Windows x64 en Rust 1.100.1 y GPUI 0.3.0. Usa el Himnario Adventista de 2009, con 613 títulos. La interfaz y la proyección se dibujan con GPUI. El video se reproduce con LibVLC 3 sin conversión ni WebView.
+<p align="center">
+  <a href="https://github.com/elorenzog/lumen/releases/latest"><img src="https://img.shields.io/github/v/release/elorenzog/lumen?label=versi%C3%B3n&color=3A4D8F" alt="Última versión" /></a>
+  <img src="https://img.shields.io/badge/Windows-x64-203B61" alt="Windows de 64 bits" />
+  <a href="https://github.com/elorenzog/lumen/releases"><img src="https://img.shields.io/github/downloads/elorenzog/lumen/total?label=descargas&color=3A4D8F" alt="Descargas" /></a>
+</p>
 
-## Windows x64 · 1.0.3
+# Lumen · Biblia e Himnario Adventista
 
-La edición del proyecto se inicia con Iniciar-LUMEN.cmd. El instalador MSI instala la aplicación para el usuario actual y añade los accesos Lumen y Ensayo de proyección al menú Inicio. Antes de actualizar cierra la aplicación. Ejecuta el nuevo MSI para reemplazar los archivos del programa. Los perfiles de la copia de trabajo y de la edición instalada son independientes.
+**Lumen te permite preparar el culto y proyectar pasajes bíblicos e himnos desde una misma aplicación.** Puedes dejar un versículo en pantalla mientras buscas el siguiente, organizar las lecturas y los cantos de antemano o controlar la proyección desde el teléfono.
 
-El paquete incluye RV1909 y BLL. Para usar otras ediciones en la instalación, abre Ajustes → Biblioteca local → Importar carpeta y selecciona Biblias-para-importar. Se enlazan los JSON locales y se convierte XML Zefania, JSON Scrollmapper, USFM/SFM y ZIP USFM en el perfil local. Los libros USFM sueltos de un lote se consideran parte de la misma versión. Si falta el 479 se busca también la reparación junto a la carpeta del proyecto. Los videos y traducciones personales se mantienen fuera del instalador.
+**[Descargar para Windows x64](https://github.com/elorenzog/lumen/releases/latest)** · [Primer ensayo](#primer-ensayo) · [Atajos](#atajos) · [Pedir ayuda](https://github.com/elorenzog/lumen/issues)
 
-En Himnario → Revisar colección puedes identificar videos ausentes y pistas instrumentales cortas. Vincular MKV cambia el archivo de la selección y conserva el original. Pegar título permite usar el texto que hayas copiado. En Ajustes puedes cambiar el tema y el tamaño de la consola sin alterar la proyección. En **Configuración → Acerca de** puedes consultar la versión, las actualizaciones, el registro y los créditos.
+> **¿Qué incluye?** Dos Biblias listas para leer y el catálogo de los 613 himnos del Himnario Adventista de 2009. Para reproducir los himnos necesitas tus propios videos MKV. Puedes leer y proyectar el contenido local sin Internet.
 
-## Actualizaciones desde GitHub
+## Contenido
 
-Lumen consulta la última publicación estable de `elorenzog/lumen` una vez al abrirse, salvo en ensayos o si desactivas la búsqueda. **Buscar ahora** funciona también con la opción desactivada. Si hay una versión nueva, consulta las novedades, guarda tu programa y termina la proyección antes de pulsar **Reiniciar e instalar**. La descarga solo empieza al pulsar el botón.
+| Si quieres… | Ve a… |
+| --- | --- |
+| Probar Lumen por primera vez | [Instalación](#instalacion) · [Primer ensayo](#primer-ensayo) |
+| Preparar la computadora de la iglesia | [Pantallas y bienvenida](#pantallas) · [Importar Biblias](#importar-biblias) · [Vincular videos](#himnario) |
+| Preparar las lecturas y los cantos | [Biblia](#biblia) · [Diseño de versículos](#diseno) · [Programa del culto](#programa) |
+| Dirigir la proyección | [Controles en vivo](#en-vivo) · [Control remoto](#remoto) · [Atajos](#atajos) |
+| Mantener Lumen al día | [Actualizaciones](#actualizaciones) · [Datos y respaldo](#datos) · [Problemas frecuentes](#ayuda) |
+| Trabajar con el código | [Desarrollo, pruebas y publicación](#desarrollo) |
 
-Lumen comprueba de nuevo la publicación, el tamaño, el SHA-256 y la firma del MSI. Windows instala la actualización y abre la versión instalada. Si usas una copia del proyecto, esta conserva su propio perfil y su ejecutable. Los MSI sin firma solo permiten instalación manual.
+<a id="instalacion"></a>
+## ⬇️ Instalación
 
-Para publicar una actualización, usa `scripts/build-gpui-installer.ps1` con la CLI de Tauri del proyecto y la clave privada correspondiente a la clave pública de Lumen configurada mediante `TAURI_SIGNING_PRIVATE_KEY` o `TAURI_SIGNING_PRIVATE_KEY_PATH` y su contraseña. Publica juntos `LUMEN-X.Y.Z-x64.msi` y `LUMEN-X.Y.Z-x64.msi.sig` bajo la etiqueta `gpui-vX.Y.Z`. La firma identifica el nombre y la versión del MSI. Nunca publiques la clave privada.
+1. Abre la [última versión estable](https://github.com/elorenzog/lumen/releases/latest) y busca **Assets** al final de la publicación.
+2. Descarga el archivo que termina en **`-x64.msi`**, por ejemplo, `LUMEN-1.0.3-x64.msi`. El archivo `.sig` es la firma que usa el actualizador. Los archivos *Source code* contienen el código del proyecto.
+3. Abre el MSI y sigue las instrucciones. Lumen se instala para tu usuario de Windows.
+4. Abre el menú **Inicio**. Encontrarás **Lumen** para el culto y **Ensayo de proyección** para practicar en una sola pantalla.
 
-## Preparar el culto
+En Lumen, **¿Cómo funciona?** abre una guía interactiva de cinco pasos. En **Configuración → General** puedes elegir el tema y el tamaño de la interfaz. Estos ajustes no cambian el tamaño de los versículos proyectados.
 
-Para abrir la consola directamente en **Remoto** con el mando activo, ejecuta **Iniciar-LUMEN-Remoto.cmd**. Mantén esa ventana abierta mientras uses el teléfono. El puerto preferido es 8787. Si está ocupado, utiliza la dirección que muestra la consola. Cada sesión genera un PIN nuevo.
+<a id="primer-ensayo"></a>
+## 🎬 Primer ensayo
 
-Si la cámara no abre el enlace, escribe la dirección completa con `http://` en el navegador del teléfono. Si la consola sigue esperando que el teléfono abra la página, comprueba que ambos dispositivos estén en la misma red y que esta permita la comunicación entre ellos. Si la consola registra una visita pero no se vincula, usa el PIN de la sesión actual.
+Prueba esta secuencia en casa antes de conectar el proyector. Solo necesitas una pantalla.
 
-1. Abre **Iniciar-LUMEN.cmd** o **Lumen.exe** en la carpeta del proyecto. Conserva junto al ejecutable las carpetas de recursos y de reproducción.
-2. En **Biblia**, escribe una referencia como `Juan 3:16`, una palabra o un número de versículo del capítulo actual. Intro selecciona la primera coincidencia. Cambia la versión en la barra lateral. Puedes ampliar el pasaje hasta seis versículos del mismo capítulo.
-3. En **Himnario Adventista**, escribe el número o el título. **Elegir carpeta** busca archivos MKV en la carpeta y sus subcarpetas. Usa nombres como `001 Cantad alegres al Señor.mkv`. En la colección local, la primera pista es cantada y la segunda instrumental.
-4. El botón **+** junto a **Vista previa** agrega la selección. En **Programa**, el disquete guarda la lista y la carpeta recupera la copia guardada. Espera a que se carguen las traducciones que empleaste.
-5. Elige la pantalla antes de proyectar. La salida ocupa toda la pantalla designada, incluso cuando solo hay un monitor. Si la proyección tiene el foco, pulsa Esc o F8 para cerrarla o la barra espaciadora para pausar y reanudar el video. Para ensayar en una ventana usa **Simular-pantalla.cmd**. Intro sin búsqueda, doble clic o **Proyectar** envían la selección. El modo automático envía cada selección de la lista. Esc limpia la búsqueda o detiene la proyección.
+1. Abre **Ensayo de proyección** desde Inicio. Verás la consola y una ventana independiente que representa lo que verá la congregación.
+2. En la consola, abre **Biblia**, pulsa **Ctrl + L**, escribe `Juan 3:16` y selecciona el resultado.
+3. Revisa el texto en **Vista previa** y pulsa **F5**. El pasaje aparecerá en la segunda ventana.
+4. Pulsa **F6** para mostrar la bienvenida. Vuelve a pulsarlo para regresar al pasaje.
+5. Pulsa **F7** dos veces para probar la pantalla negra y recuperar la imagen. Con **F8** cierras la salida.
 
-## Ensayo con una sola pantalla
+Durante el ensayo, los videos comienzan con el volumen a cero. Puedes subirlo desde el reproductor. El ensayo no añade entradas al historial, pero conserva los ajustes que guardes. Para usar el proyector real, cierra el ensayo y abre **Lumen**.
 
-Abre **Simular-pantalla.cmd** o ejecuta **Lumen.exe --simulate**. La consola y la salida 16:9 se abren en ventanas independientes. Al iniciar se muestra Juan 3:16 y los videos arrancan con el volumen de LUMEN a cero. Puedes subirlo en el reproductor. F5 envía la selección, F6 alterna la bienvenida, F7 alterna el negro y F8 detiene la salida. El ensayo no añade entradas al historial. Los ajustes que guardes sí se conservan. Abre **Iniciar-LUMEN.cmd** para volver a la detección normal de monitores.
+<a id="pantallas"></a>
+## 🖥️ Pantallas y bienvenida
 
-## Consola de proyección
+1. Conecta el proyector. En Windows pulsa **Win + P** y elige **Extender** para que el público vea únicamente la salida de Lumen.
+2. Abre **Configuración → Proyección → Identificar pantallas**. Aparecerá un número en cada pantalla durante unos segundos. Si ya estás proyectando, detén la salida con **F8** antes de identificarlas.
+3. Elige el número que apareció en el proyector. Con una sola pantalla, la salida normal ocupará el mismo monitor que la consola.
+4. En **Pantalla de bienvenida**, revisa la miniatura. Usa **Cambiar imagen** para elegir el fondo de tu iglesia. **Imagen completa** conserva los bordes y **Llenar pantalla** puede recortarlos.
+5. Cuando estés listo, pulsa **Proyectar bienvenida** o **F6**.
 
-- **Comparar** abre una traducción paralela. La proyección usa la principal. Pulsa Mayús y haz clic en el último versículo para ampliar el pasaje. **Importar Biblia** vincula uno o más archivos JSON. Conserva los originales en su ubicación.
-- **Ajustes** permite cambiar el fondo, cargar una imagen local, ajustar la fuente y ocultar la referencia. F5 envía la selección. F6 muestra la bienvenida y F7 deja la pantalla en negro. Repite la tecla para recuperar la salida anterior. F8 cierra la proyección.
-- **Ctrl + D** marca o desmarca un favorito. El historial conserva las últimas 50 selecciones distintas. **Ctrl + Intro** añade la selección al programa. Usa las flechas del programa para ordenar sus elementos antes de guardar.
-- En **Remoto**, pulsa **Activar y mostrar código QR**. Con el teléfono en el mismo Wi-Fi privado, escanea el código para vincularte automáticamente. El QR contiene el PIN de la sesión. Si abres la dirección manualmente, introduce el PIN de ocho dígitos. En **Biblia** elige una traducción, busca palabras o prepara hasta seis versículos consecutivos con **Ver pasaje**. Solo **Proyectar pasaje** cambia la pantalla desde esa vista previa. En **Himnario** busca por título o número y selecciona la pista. En **Programa** puedes proyectar la lista preparada en la PC. Para mover la reproducción, pulsa **Cambiar posición** y confirma con **Ir a esta posición**. La conexión es HTTP local sin cifrar. Al desconectar se invalida el PIN. La red debe permitir conexiones entre los dispositivos.
-- Si Windows impide crear el perfil local, LUMEN utiliza la carpeta privada de trabajo `.lumen-local` junto al ejecutable. Si existe, la reutiliza en el siguiente inicio.
+> **Antes del culto**, comprueba desde el fondo del templo que el texto se lea bien. Reproduce unos segundos de un himno y verifica que el sonido salga por el equipo de la iglesia.
 
-## Diseño de versículos
+<a id="biblia"></a>
+## 📖 Biblia
 
-Usa la paleta junto a **Vista previa**, pulsa **Ctrl + E** o entra en **Ajustes**. Arrastra el texto, la cita o el separador directamente. Para encuadrar la imagen, arrastra el fondo en un área libre. Las reglas se pueden ocultar y solo aparecen en el editor. Las flechas lo desplazan un punto porcentual. Para mover el texto más hacia los lados, reduce el ancho de la caja. El tamaño se reduce automáticamente cuando el pasaje necesita más espacio.
+Elige una **Traducción** en el panel izquierdo. Lumen incluye **Reina-Valera 1909 (RV1909)** y **Santa Biblia libre Latinoamericano (BLL)**.
 
-- **Versículo** controla la posición, la fuente, la negrita, la alineación, el tamaño, el ancho, el interlineado, el color, la sombra y el contorno.
-- **Cita** y **Línea** tienen posición, color, tamaño y visibilidad independientes. Puedes mostrar solo la referencia, solo la traducción o ambas.
-- **Fondo** admite colores, degradados, imágenes y videos locales en bucle sin sonido. Ajusta el encuadre, zoom, oscurecimiento y filtros. Los filtros se procesan al soltar el deslizador. Mantén los archivos originales en su ubicación. Los filtros y el video necesitan ffmpeg.exe y ffprobe.exe en la carpeta de herramientas.
-- **Mis temas** permite guardar copias con nombre, recuperarlas y actualizarlas. Los temas guardados permanecen al cancelar el borrador.
-- **Guardar** aplica el diseño a las próximas proyecciones. **Guardar y proyectar** envía el versículo de la vista previa inmediatamente. **Esc** descarta los cambios pendientes.
+| Tarea | Cómo hacerlo |
+| --- | --- |
+| Buscar una cita | Pulsa **Ctrl + L**, escribe `Salmos 23:1` y selecciona el resultado. |
+| Buscar una palabra | Escribe `esperanza` y elige una coincidencia de la lista. |
+| Navegar sin escribir | Selecciona el libro, el capítulo y el versículo en ese orden. |
+| Leer varios versículos | Selecciona el primero y mantén **Mayús** al hacer clic en el último. Puedes preparar hasta seis versículos consecutivos del mismo capítulo. |
+| Comparar traducciones | Pulsa **Comparar** y elige la segunda versión. Los encabezados identifican cada texto. Se proyecta la versión principal. |
 
-## Datos locales
+**Ejemplo para una lectura responsiva.** En modo **Manual**, selecciona Salmos 23:1 y amplía la selección hasta el versículo 3. Pulsa **Ctrl + Intro**. Repite con los versículos 4 al 6. Tendrás dos lecturas listas en **Programa del culto**.
 
-- Las Biblias RV1909 y BLL se leen de `resources`. Añade traducciones autorizadas en JSON LUMEN a `Biblias-para-importar` y vuelve a abrir la aplicación. Se requieren `abbreviation` y una lista `verses` con `book`, `chapter`, `verse` y `text`. Las fuentes, atribuciones y licencias están en los JSON y en [Fuentes y traducciones](docs/FUENTES_Y_TRADUCCIONES.md).
-- La variable `LUMEN_HIMNARIO` tiene prioridad sobre la carpeta guardada. Si faltan ambas se busca en la carpeta Himnario del proyecto, en D y en Documentos. Los originales no se modifican. Se identifican por SegmentUID las grabaciones verificadas que llevan un número de archivo erróneo.
-- El programa y la ruta de videos se guardan en `%LOCALAPPDATA%\LUMEN-GPUI`. Se conserva el perfil de la edición anterior.
+<a id="importar-biblias"></a>
+### Importar otras Biblias
 
-## Desarrollo
+Abre **Configuración → Biblioteca** o pulsa **Importar Biblia** desde la vista Biblia. Usa **Importar Biblias** para seleccionar archivos o **Importar carpeta** para leer una carpeta completa.
 
-El workspace contiene `crates/core` para catálogo, lectura e índices, `crates/video` para el reproductor y `crates/app` para las ventanas y los controles. Se necesita Rust con el destino MSVC x64 y las herramientas de compilación de Visual Studio. El archivo `rust-toolchain.toml` fija la versión del proyecto.
+| Formato | Qué debes seleccionar |
+| --- | --- |
+| JSON de Lumen o Scrollmapper | El archivo de la traducción, por ejemplo, `rv1909.json`. |
+| XML Zefania | El archivo `.xml` de la Biblia. |
+| USFM o SFM | Los libros de una misma versión, por ejemplo, `01-GEN.usfm` y `02-EXO.usfm`. |
+| ZIP de USFM | El archivo comprimido que contiene los libros. |
+
+Importa por separado los libros sueltos de distintas traducciones. Lumen agrupa los de un mismo lote como una sola versión. Conserva los originales en su ubicación y comprueba que la nueva edición aparezca en **Traducción**. Consulta las [fuentes y permisos de las Biblias](docs/FUENTES_Y_TRADUCCIONES.md).
+
+<a id="diseno"></a>
+## 🎨 Diseño de versículos
+
+Prepara una lectura y pulsa **Ctrl + E** o **Editar**. Arrastra el texto, la cita o la línea sobre la vista previa. Las flechas permiten ajustar la posición con precisión. Las reglas y guías solo aparecen en el editor.
+
+| Pestaña | Qué puedes cambiar |
+| --- | --- |
+| **Texto** | Fuente de Windows, tamaño, negrita, ancho, interlineado, alineación, justificación, sombra y contorno. Pulsa **RGB** para elegir un color personalizado. |
+| **Cita** | Posición y aspecto de la referencia. Puedes mostrar «Juan 3:16», la abreviatura de la traducción o ambas. |
+| **Línea** | Visibilidad, tamaño, posición y color del separador. |
+| **Fondo** | Color, degradado, imagen o video en bucle sin sonido. Arrastra una zona libre para encuadrar la imagen y ajusta el zoom o el oscurecimiento. |
+| **Temas** | Guarda un diseño con nombre, recupéralo o actualízalo para otro culto. |
+
+Si el texto apenas se mueve hacia los lados, reduce el **Ancho** de la caja. Los pasajes largos pueden reducir automáticamente el tamaño de la letra para caber en pantalla.
+
+- **Guardar** conserva el diseño para las próximas proyecciones.
+- **Guardar y proyectar** también envía el versículo al público de inmediato.
+- **Ctrl + Z** deshace el último cambio. **Cancelar** o **Esc** descarta el borrador. Los temas que ya guardaste se conservan.
+
+<a id="himnario"></a>
+## 🎵 Himnario
+
+### Vincular videos
+
+1. Reúne tus videos MKV en una carpeta. Pon el número del himno al principio del nombre, por ejemplo, `001 Cantad alegres al Señor.mkv`.
+2. Abre **Configuración → Biblioteca → Carpeta de videos** y selecciona la carpeta principal. Lumen también revisa las subcarpetas.
+3. Comprueba cuántos videos quedaron vinculados. En **Himnario**, busca por número o por título.
+4. Selecciona **Cantado** para la primera pista o **Instrumental** para la segunda. Comprueba el estado que aparece en pantalla y pulsa **Reproducir** o **F5**.
+
+La pista instrumental depende del contenido del MKV. Si el archivo tiene una sola pista, Lumen no puede separar la voz. Durante la reproducción puedes pulsar sobre la barra de tiempo para avanzar o retroceder y usar **Espacio** para pausar o continuar.
+
+### Revisar los himnos antes del culto
+
+Abre **Revisar himnario** en el menú lateral. La barra indica cuántos himnos se han revisado. Puedes pulsar **Cancelar revisión** y volver a ejecutar **Revisar de nuevo** cuando te convenga.
+
+| Resultado | Qué significa | Qué hacer |
+| --- | --- | --- |
+| Archivo faltante | Lumen no encuentra un video utilizable para ese número. | Comprueba el nombre y la carpeta o usa **Vincular video** para elegir el MKV correcto. |
+| Aviso de duración | Los datos del archivo indican que la pista instrumental termina más de cinco segundos antes que la imagen. | Escucha el final de esa pista antes de usarla. El video sigue disponible. |
+
+<a id="programa"></a>
+## 📋 Programa del culto
+
+El **Programa del culto** reúne himnos y lecturas en el orden en que vas a utilizarlos. Para prepararlo sin cambiar lo que ve el público, elige **Manual** en el panel de proyección.
+
+| Momento | Selección de ejemplo | Acción |
+| --- | --- | --- |
+| Apertura | Himno 001 | Elige el himno y pulsa **Ctrl + Intro**. |
+| Lectura bíblica | Juan 3:16–17 | Selecciona ambos versículos y pulsa **Ctrl + Intro**. |
+| Predicación | Romanos 8:28 | Busca la cita y pulsa **Ctrl + Intro**. |
+
+También puedes añadir cada selección con el botón **Programa** de la vista previa.
+
+1. Abre **Programa del culto** y usa **Subir** y **Bajar** para cambiar el orden.
+2. Pulsa **Guardar programa** antes de cerrar Lumen. Al guardar otra vez se sustituye la copia anterior.
+3. El día del culto, espera a que carguen las traducciones y pulsa **Cargar programa**.
+4. En cada tarjeta, usa **Preparar** para revisar el contenido en la consola o **Proyectar** para enviarlo directamente a la pantalla.
+
+**Favoritos** sirve para conservar elementos que usas con frecuencia. Por ejemplo, selecciona el himno de apertura y pulsa la estrella o **Ctrl + D**. **Historial** reúne las últimas 50 selecciones distintas. Si quitas un elemento del programa, los favoritos o el historial por error, pulsa **Ctrl + Z** para recuperar la última eliminación.
+
+<a id="en-vivo"></a>
+## 🎛️ Controles en vivo
+
+En el panel **Proyección**, pulsa el botón **Manual** o **Automático** para alternar entre los dos modos.
+
+- **Manual** te permite preparar la siguiente lectura mientras la anterior sigue en pantalla. Pulsa **F5** cuando llegue el momento de cambiar. Un doble clic también puede enviar la selección.
+- **Automático** envía la selección con un clic. Úsalo cuando quieras pasar directamente de un versículo al siguiente.
+
+**Para dejar la pantalla en negro sin mostrar el escritorio, usa F7.** Pulsa F7 otra vez para volver al contenido. **F8** cierra la salida y puede dejar visible el escritorio de Windows.
+
+<a id="remoto"></a>
+## 📱 Control remoto
+
+1. Conecta la computadora y el teléfono a la misma red privada. La computadora también puede estar conectada por cable al mismo router.
+2. En Lumen abre **Control remoto → Activar y mostrar código QR**.
+3. Escanea el QR con la cámara del teléfono y abre el enlace. El QR incluye el PIN de la sesión. No necesitas instalar otra aplicación.
+4. Si prefieres conectarte manualmente, escribe en el navegador la dirección completa que muestra Lumen, incluido `http://` y el puerto. Introduce el PIN de ocho dígitos y pulsa **Vincular teléfono**.
+
+Desde **Biblia**, pulsa **Ver pasaje** para revisar la selección en el teléfono y **Proyectar pasaje** para enviarla. En **Himnario** puedes buscar el canto y elegir la pista. En **Programa** puedes usar la lista preparada en la computadora. Para saltar a un punto del video, pulsa **Cambiar posición**, mueve la barra y confirma con **Ir a esta posición**.
+
+> El mando usa HTTP local sin cifrar. Quien tenga el QR puede controlar la proyección. Evita mostrarlo al público. Usa **Renovar QR y desconectar teléfonos** para cambiar el acceso o **Desactivar control remoto** al terminar.
+
+<a id="atajos"></a>
+## ⌨️ Atajos
+
+También puedes consultarlos dentro de **Configuración → Atajos**.
+
+| Tecla | Acción |
+| --- | --- |
+| **F5** | Proyectar la selección o reproducir el himno. |
+| **F6** | Mostrar la bienvenida o volver al contenido. |
+| **F7** | Poner la pantalla en negro o recuperar la imagen. |
+| **F8** | Cerrar la salida de proyección. |
+| **Espacio** | Pausar o reanudar el video. |
+| **Ctrl + L** | Ir al buscador. |
+| **Mayús + clic** | Ampliar el pasaje hasta el versículo elegido. |
+| **Ctrl + E** | Abrir el editor de versículos. |
+| **Ctrl + D** | Añadir o quitar un favorito. |
+| **Ctrl + Intro** | Añadir la selección al programa. |
+| **Ctrl + Z** | Deshacer en el editor o recuperar la última eliminación. |
+| **Ctrl y +** / **Ctrl y −** | Aumentar o reducir el tamaño de la interfaz. |
+| **Ctrl + 0** | Volver al tamaño Grande. |
+
+<a id="actualizaciones"></a>
+## 🔄 Actualizaciones
+
+Lumen consulta la última versión estable en GitHub al abrirse, excepto en modo ensayo o si desactivas la búsqueda en **Configuración → Acerca de**. También puedes pulsar **Buscar ahora** en cualquier momento con conexión a Internet.
+
+Si hay una versión nueva, lee las novedades, guarda el programa y detén la proyección con **F8**. Pulsa **Reiniciar e instalar**. Lumen descarga el instalador, comprueba su tamaño, su suma SHA-256 y su firma, y vuelve a abrir la aplicación instalada.
+
+Para actualizar manualmente, cierra Lumen y ejecuta el MSI de la [última publicación](https://github.com/elorenzog/lumen/releases/latest). Hazlo antes o después del culto para evitar interrupciones.
+
+<a id="datos"></a>
+## 💾 Datos y respaldo
+
+Para abrir el perfil habitual, pulsa **Win + R**, pega `%LOCALAPPDATA%\LUMEN-GPUI` y pulsa **Intro**. Si existe una carpeta `.lumen-local` junto al ejecutable, Lumen utiliza ese perfil. La copia del proyecto y la instalada pueden tener datos diferentes.
+
+| Archivo | Contenido |
+| --- | --- |
+| `consola.json` | Preferencias, diseños, favoritos e historial. |
+| `programa.txt` | Último programa guardado. |
+| `himnario.txt` | Ruta de la carpeta de videos. |
+| `Lumen.log` | Registro de diagnóstico. |
+
+Para cambiar de equipo, guarda el programa, cierra Lumen y copia la carpeta del perfil. Lleva también los videos, las Biblias vinculadas y los fondos originales. Si las rutas cambian, vuelve a seleccionar las carpetas y comprueba el programa en modo ensayo.
+
+<a id="ayuda"></a>
+## ❓ Problemas frecuentes
+
+<details>
+<summary><strong>El proyector muestra la consola o el escritorio</strong></summary>
+
+Pulsa **Win + P → Extender**. Detén la salida con **F8**, identifica las pantallas en **Configuración → Proyección** y selecciona la del proyector. Pulsa **F6** para comprobar la bienvenida. Si solo tienes un monitor, utiliza **Ensayo de proyección**.
+
+</details>
+
+<details>
+<summary><strong>Veo los 613 títulos, pero no puedo reproducir los himnos</strong></summary>
+
+El catálogo está incluido y los videos se vinculan por separado. Prueba con un MKV numerado en **Configuración → Biblioteca → Carpeta de videos**. Si antes funcionaba, comprueba que el disco externo esté conectado y que Windows le haya asignado la misma letra. Después abre **Revisar himnario**.
+
+</details>
+
+<details>
+<summary><strong>El video se ve, pero no escucho la música</strong></summary>
+
+Si estás ensayando, sube el volumen de Lumen. Comprueba el silencio del reproductor y la salida de audio de Windows. Al conectar un cable HDMI, el sonido puede salir por el proyector. Prueba también la pista **Cantado**.
+
+</details>
+
+<details>
+<summary><strong>Escaneo el QR y el teléfono no abre la página</strong></summary>
+
+Mantén Lumen abierto con el mando activo. Escribe la dirección que aparece en la computadora, con el puerto indicado. El puerto preferido es `8787`, pero puede cambiar. Si tampoco abre, verifica que el teléfono use la red de la iglesia y que esa red permita la comunicación entre equipos. Las redes de invitados pueden aislar los dispositivos.
+
+Si la página abre y solicita el PIN, utiliza el de la sesión actual. Si renovaste el QR, escanea el nuevo.
+
+</details>
+
+<details>
+<summary><strong>Una Biblia importada no aparece o falta una lectura del programa</strong></summary>
+
+Comprueba que el archivo original siga en su ubicación y que la traducción figure en **Biblia → Traducción**. Si hace falta, [vuelve a importarla](#importar-biblias). Espera a que termine de cargar antes de pulsar **Cargar programa**.
+
+</details>
+
+<details>
+<summary><strong>¿Cómo informo de un problema?</strong></summary>
+
+En **Configuración → Acerca de**, pulsa **Mostrar el registro**. [Abre una incidencia](https://github.com/elorenzog/lumen/issues/new) indicando la versión de Lumen, qué hiciste y qué apareció en pantalla. Revisa las capturas y el registro antes de compartirlos. Oculta el QR, el PIN y las rutas personales.
+
+</details>
+
+<a id="desarrollo"></a>
+## 🛠️ Desarrollo, pruebas y publicación
+
+<details>
+<summary><strong>Compilar y ejecutar en Windows x64</strong></summary>
+
+La aplicación nativa usa Rust, GPUI y LibVLC 3. El archivo [rust-toolchain.toml](rust-toolchain.toml) fija la versión de Rust. Instala el destino MSVC x64 y las herramientas de compilación de Visual Studio.
+
+- [crates/app](crates/app) contiene las ventanas, el editor, el mando y el actualizador.
+- [crates/core](crates/core) contiene el catálogo, la lectura de Biblias y los índices.
+- [crates/video](crates/video) controla la reproducción.
+
+Prepara LibVLC de 64 bits en `tools/vlc` o `src-tauri/tools/vlc`, con `libvlc.dll`, `libvlccore.dll`, los complementos y los avisos de licencia. Los filtros y fondos de video necesitan `ffmpeg.exe` y `ffprobe.exe` en la carpeta de herramientas.
 
 ```powershell
 cargo test --workspace --locked --release
 cargo build --locked --release
 Copy-Item target\release\lumen-app.exe Lumen.exe
+.\Iniciar-LUMEN.cmd
 ```
 
-Prepara LibVLC de 64 bits en `tools/vlc` con libvlc.dll, libvlccore.dll, plugins y avisos de licencia. También se admite el runtime ya preparado en `src-tauri/tools/vlc`. Para una prueba local con los videos disponibles, ejecuta `cargo run --release --locked -- --smoke`. Se abre el himno 001 a volumen cero, se cambia a instrumental y se proyecta Juan 3:16. Cierra la aplicación después de la prueba.
+En la copia del proyecto, [Simular-pantalla.cmd](Simular-pantalla.cmd) inicia el ensayo y [Iniciar-LUMEN-Remoto.cmd](Iniciar-LUMEN-Remoto.cmd) abre el mando activo. También puedes usar `Lumen.exe --simulate` o `Lumen.exe --remote`.
 
-## Comprobaciones del himnario
+La [edición Tauri](README-tauri.md) se conserva como referencia histórica.
 
-La opción `--smoke 479` permite probar un himno específico sin activar el sonido. La carpeta local `resources/local-media` contiene la copia reparada de la grabación 479. Para utilizarla con la colección original al mover el proyecto, conserva esa carpeta. Si LUMEN encuentra la copia dañada y no encuentra la reparada, la marca como no disponible. Las correcciones de numeración de 612 y 613 solo se aplican a los archivos identificados.
+</details>
 
-En archivos MKV de esta colección con las tres etiquetas de duración, la vista previa avisa si la pista instrumental termina más de cinco segundos antes que la imagen. El aviso se calcula en segundo plano. Comprueba las pistas 373, 376, 379, 382, 384, 391, 392, 394, 396 y 400 antes de usarlas en un culto.
+<details>
+<summary><strong>Formatos locales y pruebas del himnario</strong></summary>
 
-La [edición Tauri](README-tauri.md) se conserva como referencia de la versión anterior.
+Las traducciones incluidas se leen de `resources`. El JSON de Lumen requiere `abbreviation` y una lista `verses` con `book`, `chapter`, `verse` y `text`. Para enlaces locales del proyecto, conserva las traducciones autorizadas en `Biblias-para-importar`.
+
+`LUMEN_HIMNARIO` tiene prioridad sobre la carpeta guardada. Si faltan ambas, se busca la colección en el proyecto, en la unidad D y en Documentos. Las correcciones de numeración de los himnos 612 y 613 solo se aplican a grabaciones identificadas por SegmentUID. Para la colección original, conserva la copia reparada del 479 en `resources/local-media`.
+
+Con videos disponibles, `cargo run --release --locked -- --smoke` prueba el himno 001 sin volumen, cambia a instrumental y proyecta Juan 3:16. Usa `--smoke 479` para probar otro número. Ejecuta estas pruebas fuera del culto. En la colección original conviene comprobar el final instrumental de los himnos 373, 376, 379, 382, 384, 391, 392, 394, 396 y 400.
+
+</details>
+
+<details>
+<summary><strong>Generar un instalador y publicar una actualización</strong></summary>
+
+Usa [scripts/build-gpui-installer.ps1](scripts/build-gpui-installer.ps1) con Node.js, WiX 3, la CLI de Tauri del proyecto y los recursos de distribución en `src-tauri/tools`. Configura la clave correspondiente a la clave pública de Lumen mediante `TAURI_SIGNING_PRIVATE_KEY` o `TAURI_SIGNING_PRIVATE_KEY_PATH` y su contraseña. Mantén la clave privada fuera del repositorio.
+
+Publica el MSI, su firma y la suma de verificación en una versión estable de GitHub con la etiqueta `gpui-vX.Y.Z`. El actualizador comprueba que la firma corresponda al nombre y a la versión del instalador.
+
+- `LUMEN-X.Y.Z-x64.msi`
+- `LUMEN-X.Y.Z-x64.msi.sig`
+- `LUMEN-SHA256.txt`
+
+Una publicación sin firma solo permite instalación manual.
+
+</details>
