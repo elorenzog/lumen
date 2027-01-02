@@ -1,5 +1,13 @@
 # Cambios de LUMEN
 
+## 1.0.3
+
+- El editor incorpora un selector de color RGB, permite deshacer cambios y distingue Guardar de Guardar y proyectar.
+- Mejoran el contraste, el tamaño del menú lateral y la lectura de capítulos, versículos y versiones comparadas.
+- La revisión del himnario muestra el progreso, permite cancelar y separa los archivos faltantes de los avisos de duración.
+- El historial y el programa muestran fechas. Puedes deshacer la última eliminación con Ctrl + Z.
+- Puedes identificar pantallas y previsualizar la bienvenida antes de proyectarla. La guía interactiva explica cómo preparar el culto.
+
 ## 1.0.2
 
 - Lumen estrena menú lateral, iconos de Windows y configuración por pestañas con temas claro, oscuro y del sistema.
