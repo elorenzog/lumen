@@ -1,4 +1,6 @@
-# LUMEN · Biblia e Himnario Adventista
+<p align="center">
+  <img src="docs/assets/github-banner.png" alt="Lumen — Biblia e Himnario Adventista para proyectar en el culto. Vista de Génesis 1 en Windows x64." width="100%" />
+</p>
 
 Versión nativa para Windows x64 en Rust 1.100.1 y GPUI 0.3.0. Usa el Himnario Adventista de 2009, con 613 títulos. La interfaz y la proyección se dibujan con GPUI. El video se reproduce con LibVLC 3 sin conversión ni WebView.
 
