@@ -30,6 +30,8 @@ impl Verse {
 }
 #[derive(Deserialize)]
 pub struct Bible {
+    #[serde(default)]
+    pub name: String,
     pub abbreviation: String,
     pub verses: Vec<Verse>,
     #[serde(skip)]
@@ -38,6 +40,14 @@ pub struct Bible {
     index: Vec<String>,
 }
 impl Bible {
+    pub fn label(&self) -> String {
+        let name = self.name.trim();
+        if name.is_empty() || name.eq_ignore_ascii_case(&self.abbreviation) {
+            self.abbreviation.clone()
+        } else {
+            format!("{} · {name}", self.abbreviation)
+        }
+    }
     pub fn valid_span(&self, start: usize, count: usize) -> bool {
         (1..=6).contains(&count)
             && self

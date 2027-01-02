@@ -187,7 +187,38 @@ enum Pick {
     Text(usize, usize, usize),
     Song(usize),
 }
+enum Removed {
+    Program(usize, Pick, String),
+    History(usize, Entry, String),
+    Favorite(usize, Entry),
+}
+fn dated_line(line: &str) -> (&str, &str) {
+    line.split_once("\t@").unwrap_or((line, ""))
+}
+#[cfg(test)]
+mod program_tests {
+    #[test]
+    fn accepts_legacy_and_dated_items() {
+        let original = "B\tRV1909\t1\t1\t1\t1";
+        assert_eq!(super::dated_line(original), (original, ""));
+        let now = super::stamp();
+        assert!(!now.is_empty());
+        assert_eq!(
+            super::dated_line(&format!("H\t12\t@{now}")),
+            ("H\t12", now.as_str())
+        );
+    }
+}
+fn stamp() -> String {
+    jiff::Zoned::now().strftime("%d/%m/%Y · %H:%M").to_string()
+}
 struct Desk {
+    reviewed: usize,
+    durations: bool,
+    removed: Option<Removed>,
+    added: Vec<String>,
+    guide: usize,
+    welcome_preview: bool,
     checks: Vec<(usize, Option<u64>)>,
     checking: bool,
     check_id: u64,
@@ -336,6 +367,12 @@ impl Desk {
             page: 0,
             generation: 0,
             checks: vec![],
+            reviewed: 0,
+            durations: false,
+            removed: None,
+            added: vec![],
+            guide: 0,
+            welcome_preview: false,
             checking: false,
             check_id: 0,
             active_display: None,
@@ -772,6 +809,9 @@ impl Desk {
                 self.song = i;
             }
             Pick::Text(b, i, span) => {
+                if self.compare == Some(b) {
+                    self.compare = None;
+                }
                 self.bible = b;
                 self.span = span;
                 self.verse = i
@@ -792,7 +832,7 @@ impl Desk {
         let file = media_config().with_file_name("programa.txt");
         if save {
             let mut lines = String::new();
-            for pick in &self.queue {
+            for (idx, pick) in self.queue.iter().enumerate() {
                 match *pick {
                     Pick::Song(i) => lines.push_str(&format!("H\t{}\n", i + 1)),
                     Pick::Text(b, i, span) => {
@@ -802,6 +842,10 @@ impl Desk {
                             self.bibles[b].abbreviation, v.book, v.chapter, v.verse
                         ));
                     }
+                }
+                if let Some(date) = self.added.get(idx).filter(|s| !s.is_empty()) {
+                    lines.pop();
+                    lines.push_str(&format!("\t@{date}\n"));
                 }
             }
             self.status = match std::fs::create_dir_all(file.parent().unwrap())
@@ -819,7 +863,7 @@ impl Desk {
         let queue: Option<Vec<Pick>> = data
             .lines()
             .map(|line| {
-                let parts = line.split('\t').collect::<Vec<_>>();
+                let parts = dated_line(line).0.split('\t').collect::<Vec<_>>();
                 match parts.as_slice() {
                     ["H", n] => n
                         .parse::<usize>()
@@ -843,6 +887,11 @@ impl Desk {
             })
             .collect();
         if let Some(items) = queue {
+            self.added = data
+                .lines()
+                .map(|l| dated_line(l).1.chars().take(24).collect())
+                .collect();
+            self.removed = None;
             self.queue = items;
             self.status = "Programa recuperado".into()
         } else {

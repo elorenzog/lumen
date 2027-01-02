@@ -2536,6 +2536,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image",
+ "jiff",
  "lumen-core",
  "lumen-video",
  "minisign-verify",

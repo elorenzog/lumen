@@ -4,6 +4,7 @@ version = "1.0.2"
 edition = "2024"
 
 [dependencies]
+jiff = "0.2.46"
 lumen-core = { path = "../core" }
 lumen-video = { path = "../video" }
 gpui = "=0.3.0"

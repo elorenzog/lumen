@@ -278,6 +278,7 @@ impl Desk {
     pub(super) fn settings(&self, width: Pixels, cx: &Context<Self>) -> Div {
         let tab = self.settings_tab;
         let mut tabs = row()
+            .flex_wrap()
             .gap_0()
             .flex_none()
             .border_b_1()
@@ -326,25 +327,25 @@ impl Desk {
             1=>{
                 let mut bibles=row().flex_wrap();
                 for b in &self.bibles{bibles=bibles.child(caption(b.abbreviation.clone()).bg(tone(SOFT)).text_color(tone(BLUE)).px_2().py_1().rounded_md());}
-                pages=pages.child(panel("Biblias",format!("{} traducciones disponibles en este equipo.",self.bibles.len()))
-                    .child(bibles).child(row().flex_wrap().child(primary(btn(cx,"Importar Biblias",true,Self::import_bible)))
+                pages=pages.child(panel("Biblias",format!("{} traducciones disponibles. Elige un JSON de Lumen, XML Zefania, archivos USFM/SFM o un ZIP con libros USFM. Por ejemplo, selecciona rv1909.json o una carpeta con 01-GEN.usfm y 02-EXO.usfm.",self.bibles.len()))
+                    .child(bibles).child(row().flex_wrap().child(primary(btn(cx,"Importar Biblias",true,|d,cx|d.import_sources(false,cx))))
                     .child(btn(cx,"Importar carpeta",false,|d,cx|d.import_sources(true,cx)))))
-                    .child(panel("Himnario Adventista",format!("{} de {} himnos con video vinculado.",self.linked,self.songs.len()))
+                    .child(panel("Himnario Adventista",format!("{} de {} himnos con video vinculado. Usa una carpeta con archivos MKV numerados, por ejemplo 001 Himno de apertura.mkv.",self.linked,self.songs.len()))
                     .child(row().flex_wrap().child(btn(cx,"Carpeta de videos",false,Self::select_folder))
                         .child(btn(cx,"Revisar colección",false,|d,cx|{d.section=8;d.check_songs(cx)}))));
             }
             2=>pages=pages.child(panel("Diseño de versículos","Arrastra el texto, la cita y el separador. Las reglas solo se ven en el editor.")
                 .child(primary(btn(cx,"Abrir editor de versículos",true,Self::edit_style)).self_start()))
                 .child(panel("Temas guardados",format!("Tienes {} temas. Usa Mis temas en el editor para guardar y recuperar diseños.",self.prefs.themes.len()))),
-            3=>pages=pages.child(panel("Pantalla de salida","Elige dónde proyectar. Cambiar de pantalla cierra la salida activa.").child(self.displays(cx)))
-                .child(panel("Pantalla de bienvenida","Usa F6 para mostrar la bienvenida o volver al contenido.")
+            3=>pages=pages.child(panel("Pantalla de salida","Elige dónde proyectar. Cambiar de pantalla cierra la salida activa.").child(self.displays(cx)).when(!*SIMULATION,|s|s.child(btn(cx,"Identificar pantallas",false,Self::identify).self_start())))
+                .child(panel("Pantalla de bienvenida","Vista previa local. F6 muestra la bienvenida o vuelve al contenido.").child(div().w(px(352.)).h(px(198.)).flex_none().rounded_lg().overflow_hidden().child(self.welcome().frame(px(352.),px(198.))))
                     .child(row().flex_wrap().child(btn(cx,"Imagen completa",self.prefs.base_fit,|d,_|{d.prefs.base_fit=true;d.save()}))
                         .child(btn(cx,"Llenar pantalla",!self.prefs.base_fit,|d,_|{d.prefs.base_fit=false;d.save()})))
                     .child(row().flex_wrap().child(btn(cx,"Cambiar imagen",false,|d,cx|d.choose_image(true,cx)))
                         .child(btn(cx,"Usar original",false,|d,_|{d.prefs.base=None;d.save()}))
-                        .child(primary(btn(cx,"Mostrar bienvenida",true,|d,cx|d.curtain(true,cx)))))),
+                        .child(primary(btn(cx,if self.cover==Some(true) {"Volver al contenido · F6"}else{"Proyectar bienvenida · F6"},true,|d,cx|d.curtain(true,cx)))))),
             4=>{
-                for (name,keys) in [("Biblioteca",vec![("Buscar","Ctrl + L"),("Favorito","Ctrl + D"),("Añadir al programa","Ctrl + Intro"),("Ampliar pasaje","Mayús + clic"),("Editor de versículos","Ctrl + E")]),
+                for (name,keys) in [("Biblioteca",vec![("Deshacer en el editor o recuperar la última eliminación","Ctrl + Z"),("Buscar","Ctrl + L"),("Favorito","Ctrl + D"),("Añadir al programa","Ctrl + Intro"),("Ampliar pasaje","Mayús + clic"),("Editor de versículos","Ctrl + E")]),
                     ("Proyección",vec![("Proyectar","F5"),("Bienvenida","F6"),("Pantalla negra","F7"),("Detener","F8"),("Pausar o reanudar","Espacio")])]{
                     let mut group=card().flex_none().child(div().font_weight(FontWeight::SEMIBOLD).child(name));
                     for (label,key) in keys{

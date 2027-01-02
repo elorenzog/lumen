@@ -643,16 +643,22 @@ impl Desk {
         self.stop(cx);
         self.held = held;
         self.cover = Some(base);
-        let mut view = Slide::default();
-        if base {
-            view.look.contain = self.prefs.base_fit;
-            view.look.image = self
-                .prefs
-                .base
-                .clone()
-                .or_else(|| Some(root().join("docs/assets/lumen-base-screen.png")))
-        }
+        let view = if base {
+            self.welcome()
+        } else {
+            Slide::default()
+        };
         self.open_slide(None, view, None, cx)
+    }
+    pub fn welcome(&self) -> Slide {
+        let mut view = Slide::default();
+        view.look.contain = self.prefs.base_fit;
+        view.look.image = self
+            .prefs
+            .base
+            .clone()
+            .or_else(|| Some(root().join("docs/assets/lumen-base-screen.png")));
+        view
     }
     pub fn restore(&mut self, cx: &mut Context<Self>) {
         let held = self.held;

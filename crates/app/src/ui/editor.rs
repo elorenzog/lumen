@@ -1,15 +1,20 @@
 use super::*;
+mod picker;
+use picker::{ColorPicker, Track};
 mod fonts;
 use fonts::FontPicker;
 use std::{cell::Cell, rc::Rc};
 type Field = fn(&mut Look) -> &mut i32;
 type Color = fn(&mut Look) -> &mut u32;
 enum Drag {
+    Color(Track, Bounds<Pixels>),
     Slider(Field, i32, i32, Bounds<Pixels>),
     Move(Point<Pixels>, i32, i32, Size<Pixels>),
 }
 pub(crate) struct Editor {
     pub(crate) look: Look,
+    previous: Look,
+    undo: Vec<Look>,
     tab: usize,
     rulers: bool,
     drag: Option<Drag>,
@@ -18,8 +23,32 @@ pub(crate) struct Editor {
     theme: Option<usize>,
     passage: Pick,
     fonts: Option<FontPicker>,
+    picker: Option<ColorPicker>,
 }
 impl Editor {
+    pub(super) fn record_style(&mut self) {
+        if self.drag.is_none() && self.picker.is_none() && self.previous != self.look {
+            if self.undo.len() >= 40 {
+                self.undo.remove(0);
+            }
+            self.undo
+                .push(std::mem::replace(&mut self.previous, self.look.clone()));
+        }
+    }
+    fn undo_style(&mut self) {
+        self.fonts = None;
+        self.drag = None;
+        if self.picker.is_some() {
+            self.finish_color(false);
+            return;
+        }
+        self.record_style();
+        if let Some(old) = self.undo.pop() {
+            self.look = old.clone();
+            self.previous = old;
+            self.theme = None;
+        }
+    }
     pub(crate) fn adjusting_filters(&self) -> bool {
         self.tab == 3 && matches!(self.drag, Some(Drag::Slider(..)))
     }
@@ -44,6 +73,11 @@ impl Editor {
     }
     fn drag_to(&mut self, p: Point<Pixels>) {
         match self.drag {
+            Some(Drag::Color(track, b)) => {
+                if let Some(picker) = &mut self.picker {
+                    picker.adjust(track, p, b, &mut self.look);
+                }
+            }
             Some(Drag::Slider(field, lo, hi, b)) => {
                 let t = ((p.x - b.origin.x) / b.size.width).clamp(0., 1.);
                 *field(&mut self.look) = lo + ((hi - lo) as f32 * t).round() as i32
@@ -244,6 +278,15 @@ fn colors(cx: &Context<Desk>, l: &Look, label: &'static str, field: Color) -> St
                 )
                 .child(format!("#{current:06X}"))
                 .child(
+                    btn(cx, "RGB", false, move |d, _| {
+                        let editor = d.editor.as_mut().unwrap();
+                        editor.picker = Some(ColorPicker::new(label, field, current));
+                        d.status.clear();
+                    })
+                    .child(icon('\u{e790}'))
+                    .tooltip(|_, cx| cx.new(|_| NavTip("Elegir color personalizado")).into()),
+                )
+                .child(
                     tool(cx, '\u{e77f}', "Pegar color HEX", false, move |d, cx| {
                         let s = cx
                             .read_from_clipboard()
@@ -279,6 +322,8 @@ impl Desk {
         self.status.clear();
         self.editor = Some(Editor {
             look: self.prefs.style.clone(),
+            previous: self.prefs.style.clone(),
+            undo: vec![],
             tab: 0,
             rulers: true,
             drag: None,
@@ -287,9 +332,26 @@ impl Desk {
             theme: None,
             passage: Pick::Text(self.bible, self.verse, self.span),
             fonts: None,
+            picker: None,
         })
     }
     pub(super) fn editor_key(&mut self, k: &Keystroke, cx: &mut Context<Self>) {
+        if k.modifiers.control && k.key == "z" {
+            self.editor.as_mut().unwrap().undo_style();
+            cx.notify();
+            return;
+        }
+        if let Some(e) = &mut self.editor
+            && e.picker.is_some()
+        {
+            match k.key.as_str() {
+                "escape" => e.finish_color(false),
+                "enter" => e.finish_color(true),
+                _ => return,
+            }
+            cx.notify();
+            return;
+        }
         if self.editor.as_ref().is_some_and(|e| e.fonts.is_some()) {
             self.font_key(k, cx);
             cx.notify();
@@ -432,11 +494,17 @@ impl Desk {
                         .min_w_0()
                         .truncate(),
                     )
-                    .child(tool(cx, '\u{e74d}', "Eliminar tema", false, move |d, _| {
-                        d.prefs.themes.remove(i);
-                        d.editor.as_mut().unwrap().theme = None;
-                        d.save()
-                    })),
+                    .child(action(
+                        cx,
+                        '\u{e74d}',
+                        "Eliminar tema",
+                        false,
+                        move |d, _| {
+                            d.prefs.themes.remove(i);
+                            d.editor.as_mut().unwrap().theme = None;
+                            d.save()
+                        },
+                    )),
             )
         }
         list
@@ -457,15 +525,15 @@ impl Desk {
                 .child(range("Vertical", y, 0, 100, "%"))
                 .child(
                     row()
-                        .child(tool(cx, '\u{e70e}', "Arriba", false, move |d, _| {
+                        .child(action(cx, '\u{e70e}', "Arriba", false, move |d, _| {
                             *y(&mut d.editor.as_mut().unwrap().look) = 15
                         }))
-                        .child(tool(cx, '\u{e81e}', "Centro", false, move |d, _| {
+                        .child(action(cx, '\u{e81e}', "Centro", false, move |d, _| {
                             let l = &mut d.editor.as_mut().unwrap().look;
                             *x(l) = 50;
                             *y(l) = 50
                         }))
-                        .child(tool(cx, '\u{e70d}', "Abajo", false, move |d, _| {
+                        .child(action(cx, '\u{e70d}', "Abajo", false, move |d, _| {
                             *y(&mut d.editor.as_mut().unwrap().look) = 85
                         })),
                 )
@@ -641,16 +709,18 @@ impl Desk {
                 .find(|(k, _)| Some(&k.0) == e.look.image.as_ref())
                 .and_then(|(_, s)| s.current())
         }
+        let chrome = if self.player.is_some() { 358. } else { 300. };
+        let scale = (16. + self.prefs.zoom.clamp(0, 3) as f32 * 1.25) / 16.;
         let width = (size.width - px(496.))
-            .min((size.height - px(if self.player.is_some() { 326. } else { 276. })) * 1.777778)
+            .min((size.height - px(chrome * scale)) * 1.777778)
             .max(px(250.));
         let height = width * 0.5625;
         let mut tabs = row().flex_wrap();
-        for (i, label) in ["Versículo", "Cita", "Línea", "Fondo", "Mis temas"]
+        for (i, label) in ["Texto", "Cita", "Línea", "Fondo", "Temas"]
             .into_iter()
             .enumerate()
         {
-            tabs = tabs.child(tool(
+            tabs = tabs.child(action(
                 cx,
                 ['\u{e8d2}', '\u{e8a5}', '\u{e738}', '\u{eb9f}', '\u{e790}'][i],
                 label,
@@ -658,6 +728,7 @@ impl Desk {
                 move |d, _| {
                     let e = d.editor.as_mut().unwrap();
                     e.tab = i;
+                    e.finish_color(true);
                     e.fonts = None;
                     e.typing = i == 4;
                     d.status.clear()
@@ -710,6 +781,9 @@ impl Desk {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |d, event: &MouseDownEvent, _, cx| {
+                    if d.editor.as_ref().is_some_and(|e| e.picker.is_some()) {
+                        return;
+                    }
                     let e = d.editor.as_mut().unwrap();
                     e.tab = hits.hit(event.position);
                     e.fonts = None;
@@ -767,9 +841,8 @@ impl Desk {
             )
             .child(board)
             .child(caption(
-                "Arrastra un elemento para moverlo. Usa las flechas para ajustar su posición.",
-            ))
-            .child(caption("Las guías solo aparecen en esta vista previa."));
+                "Arrastra o usa las flechas. Las guías no se proyectan.",
+            ));
         let controls = col()
             .bg(tone(WHITE))
             .w(px(414.))
@@ -778,16 +851,10 @@ impl Desk {
             .p_4()
             .border_l_1()
             .border_color(tone(LINE))
-            .child(row().justify_between().child(tabs).child(caption(
-                [
-                    "Versículo",
-                    "Cita y versión",
-                    "Separador",
-                    "Fondo",
-                    "Mis temas",
-                ][e.tab],
-            )))
-            .child(if let Some(picker) = &e.fonts {
+            .child(tabs.flex_none())
+            .child(if let Some(picker) = &e.picker {
+                picker.panel(&e.look, cx).into_any_element()
+            } else if let Some(picker) = &e.fonts {
                 self.font_list(picker, cx).into_any_element()
             } else {
                 div()
@@ -837,28 +904,40 @@ impl Desk {
                     .border_b_1()
                     .border_color(tone(LINE))
                     .child(icon('\u{e790}').text_color(tone(BLUE)))
-                    .child(heading("Diseño de versículos"))
+                    .child(
+                        heading("Diseño de versículos")
+                            .text_size(rems(1.25))
+                            .min_w_0()
+                            .truncate(),
+                    )
+                    .when(!e.undo.is_empty() || e.picker.is_some(), |s| {
+                        s.child(
+                            action(cx, '\u{e7a7}', "Deshacer", false, |d, _| {
+                                d.editor.as_mut().unwrap().undo_style()
+                            })
+                            .tooltip(|_, cx| cx.new(|_| NavTip("Deshacer · Ctrl + Z")).into()),
+                        )
+                    })
                     .child(div().flex_1())
-                    .child(tool(
-                        cx,
-                        '\u{e72c}',
-                        "Restablecer diseño",
-                        false,
-                        |d, _| {
-                            let e = d.editor.as_mut().unwrap();
-                            e.fonts = None;
-                            e.look = Look::default();
-                        },
-                    ))
-                    .child(tool(cx, '\u{e711}', "Cancelar · Esc", false, |d, _| {
+                    .child(action(cx, '\u{e72c}', "Restablecer", false, |d, _| {
+                        let e = d.editor.as_mut().unwrap();
+                        e.fonts = None;
+                        e.finish_color(true);
+                        e.look = Look::default();
+                    }))
+                    .child(action(cx, '\u{e711}', "Cancelar", false, |d, _| {
                         d.editor = None
                     }))
-                    .child(tool(cx, '\u{e74e}', "Guardar diseño", false, |d, cx| {
+                    .child(action(cx, '\u{e74e}', "Guardar", false, |d, cx| {
                         d.commit_editor(false, cx)
                     }))
-                    .child(primary(btn(cx, "Guardar y proyectar", true, |d, cx| {
-                        d.commit_editor(true, cx)
-                    }))),
+                    .child(primary(action(
+                        cx,
+                        '\u{e7f4}',
+                        "Guardar y proyectar",
+                        true,
+                        |d, cx| d.commit_editor(true, cx),
+                    ))),
             )
             .child(row().gap_0().flex_1().min_h_0().child(main).child(controls))
             .child(self.controls(cx))

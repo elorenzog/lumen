@@ -28,6 +28,7 @@ pub struct Preferences {
     pub manual_updates: bool,
     pub favorites: Vec<Entry>,
     pub history: Vec<Entry>,
+    pub history_dates: Vec<String>,
     pub imports: Vec<PathBuf>,
     pub style: Look,
     pub dark: u8,
@@ -49,6 +50,9 @@ impl Preferences {
                 dark: 2,
                 ..Self::default()
             });
+        prefs
+            .history_dates
+            .resize(prefs.history.len(), String::new());
         prefs.style.scale = prefs.style.scale.clamp(25, 200);
         if let Some(path) = prefs.style.image.as_ref().filter(|_| !prefs.style.video)
             && let Some(ar) = backdrop::inspect(path, false)
@@ -88,8 +92,11 @@ impl Desk {
     pub fn favorite(&mut self, p: Pick) {
         if let Some(item) = self.entry(p) {
             if let Some(i) = self.prefs.favorites.iter().position(|x| x == &item) {
-                self.prefs.favorites.remove(i);
+                self.removed = Some(Removed::Favorite(i, self.prefs.favorites.remove(i)));
             } else {
+                if matches!(&self.removed, Some(Removed::Favorite(_,p)) if *p==item) {
+                    self.removed = None;
+                }
                 self.prefs.favorites.insert(0, item)
             }
             self.save()
@@ -100,14 +107,23 @@ impl Desk {
             return;
         }
         if let Some(item) = self.entry(p) {
-            self.prefs.history.retain(|x| x != &item);
+            if let Some(i) = self.prefs.history.iter().position(|x| x == &item) {
+                self.prefs.history.remove(i);
+                self.prefs.history_dates.remove(i);
+            }
+            self.prefs.history_dates.insert(0, stamp());
+            self.prefs.history_dates.truncate(50);
             self.prefs.history.insert(0, item);
             self.prefs.history.truncate(50);
             self.save()
         }
     }
     pub fn import_bible(&mut self, cx: &mut Context<Self>) {
-        self.import_sources(false, cx)
+        self.section = 6;
+        self.settings_tab = 1;
+        self.selector = 0;
+        self.library_filter.blur();
+        cx.notify()
     }
     pub fn import_sources(&mut self, folder: bool, cx: &mut Context<Self>) {
         let picker = cx.prompt_for_paths(PathPromptOptions {
@@ -264,11 +280,15 @@ impl Desk {
                     d.check_id += 1;
                     d.checking = false;
                     d.checks.clear();
+                    d.reviewed = 0;
                     d.track_gap = None;
                     d.checked_video = None;
                     d.linked = d.songs.iter().filter(|h| h.path.is_some()).count();
                     d.status = format!("Video vinculado al himno {}", i + 1);
-                    d.save()
+                    d.save();
+                    if d.section == 8 {
+                        d.check_songs(cx)
+                    }
                 } else {
                     d.status = "Elige un archivo MKV con video válido".into()
                 }
@@ -281,6 +301,7 @@ impl Desk {
         self.check_id += 1;
         self.checking = false;
         self.checks.clear();
+        self.reviewed = 0;
         for (i, h) in list.iter_mut().enumerate() {
             if let Some(path) = self
                 .prefs
@@ -312,36 +333,54 @@ impl Desk {
             .map(|s| s.path.clone())
             .collect::<Vec<_>>();
         self.checking = true;
+        self.reviewed = 0;
+        self.checks.clear();
+        self.status.clear();
         self.check_id += 1;
         let id = self.check_id;
         cx.spawn(async move |this, cx| {
-            let issues = cx
-                .background_executor()
-                .spawn(async move {
-                    paths
-                        .into_iter()
-                        .enumerate()
-                        .filter_map(|(i, p)| match p {
-                            Some(p) if p.is_file() => {
-                                lumen_core::short_instrumental(&p).map(|gap| (i, Some(gap)))
-                            }
-                            _ => Some((i, None)),
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .await;
-            let _ = this.update(cx, |d, cx| {
-                if id == d.check_id {
-                    d.checks = issues;
-                    d.checking = false;
-                    d.status = format!(
-                        "{} himnos revisados · {} avisos",
-                        d.songs.len(),
-                        d.checks.len()
-                    );
-                    cx.notify()
+            let mut it = paths.into_iter().enumerate();
+            loop {
+                let batch: Vec<_> = it.by_ref().take(12).collect();
+                let count = batch.len();
+                if count == 0 {
+                    break;
                 }
-            });
+                let issues = cx
+                    .background_executor()
+                    .spawn(async move {
+                        batch
+                            .into_iter()
+                            .filter_map(|(i, p)| match p {
+                                Some(p) if p.is_file() => {
+                                    lumen_core::short_instrumental(&p).map(|gap| (i, Some(gap)))
+                                }
+                                _ => Some((i, None)),
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                    .await;
+                if !this
+                    .update(cx, |d, cx| {
+                        if id != d.check_id {
+                            return false;
+                        }
+                        d.reviewed += count;
+                        d.checks.extend(issues);
+                        d.checking = d.reviewed < d.songs.len();
+                        if !d.checking {
+                            let missing = d.checks.iter().filter(|x| x.1.is_none()).count();
+                            d.linked = d.songs.len() - missing;
+                            d.durations = missing == 0 && !d.checks.is_empty();
+                        }
+                        cx.notify();
+                        d.checking
+                    })
+                    .unwrap_or(false)
+                {
+                    break;
+                }
+            }
         })
         .detach()
     }
